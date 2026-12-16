@@ -1,0 +1,245 @@
+name: Build & Deploy ArduinoLab 3D to Google Play Store
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.gitignore'
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      track:
+        description: 'Google Play Release Track'
+        required: true
+        default: 'production'
+        type: choice
+        options:
+          - production
+          - beta
+          - alpha
+          - internal
+      status:
+        description: 'Release Status (completed = immediate rollout, draft = manual review in Play Console)'
+        required: true
+        default: 'completed'
+        type: choice
+        options:
+          - completed
+          - draft
+          - inProgress
+          - halted
+      user_fraction:
+        description: 'Staged rollout fraction (only used when status = inProgress, e.g. 0.1 = 10%)'
+        required: false
+        default: ''
+        type: string
+      version_code:
+        description: 'Custom Version Code (leave empty for auto-increment starting at 4)'
+        required: false
+        default: ''
+        type: string
+      version_name:
+        description: 'Custom Version Name (leave empty for auto 1.0.<versionCode>)'
+        required: false
+        default: ''
+        type: string
+
+concurrency:
+  group: playstore-deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    name: Build & Publish Release Bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Set up Java JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Setup Android SDK (API 36)
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platforms;android-36 build-tools;36.0.0 platform-tools'
+
+      - name: Install NPM Dependencies
+        run: npm ci || npm install
+
+      - name: Build Web Application
+        run: npm run build
+
+      - name: Sync Capacitor Android
+        run: |
+          mkdir -p android/app/src/main/assets/public
+          chmod +x android/gradlew
+          npx cap sync android
+
+      - name: Compute Version & Play Store Target
+        id: config
+        env:
+          INPUT_TRACK: ${{ inputs.track }}
+          INPUT_STATUS: ${{ inputs.status }}
+          INPUT_USER_FRACTION: ${{ inputs.user_fraction }}
+          INPUT_VERSION_CODE: ${{ inputs.version_code }}
+          INPUT_VERSION_NAME: ${{ inputs.version_name }}
+          VAR_PLAY_TRACK: ${{ vars.PLAY_TRACK }}
+          VAR_PLAY_STATUS: ${{ vars.PLAY_STATUS }}
+        run: |
+          BASE_OFFSET=3
+          DEFAULT_CODE=$((BASE_OFFSET + GITHUB_RUN_NUMBER))
+
+          if [ -n "$INPUT_VERSION_CODE" ]; then
+            V_CODE="$INPUT_VERSION_CODE"
+          else
+            V_CODE="$DEFAULT_CODE"
+          fi
+
+          if [ -n "$INPUT_VERSION_NAME" ]; then
+            V_NAME="$INPUT_VERSION_NAME"
+          else
+            V_NAME="1.0.${V_CODE}"
+          fi
+
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "$INPUT_TRACK" ]; then
+            TRACK="$INPUT_TRACK"
+          elif [ -n "$VAR_PLAY_TRACK" ]; then
+            TRACK="$VAR_PLAY_TRACK"
+          else
+            TRACK="production"
+          fi
+
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "$INPUT_STATUS" ]; then
+            STATUS="$INPUT_STATUS"
+          elif [ -n "$VAR_PLAY_STATUS" ]; then
+            STATUS="$VAR_PLAY_STATUS"
+          else
+            STATUS="completed"
+          fi
+
+          USER_FRACTION="${INPUT_USER_FRACTION:-0.1}"
+
+          echo "VERSION_CODE=$V_CODE" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=$V_NAME" >> "$GITHUB_ENV"
+          echo "PLAY_TRACK=$TRACK" >> "$GITHUB_ENV"
+          echo "PLAY_STATUS=$STATUS" >> "$GITHUB_ENV"
+          echo "PLAY_USER_FRACTION=$USER_FRACTION" >> "$GITHUB_ENV"
+
+          echo "Release config -> versionCode=$V_CODE, versionName=$V_NAME, track=$TRACK, status=$STATUS"
+
+      - name: Decode Release Keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 || secrets.KEYSTORE_BASE64 }}
+        run: python3 scripts/decode_keystore.py
+
+      - name: Build Signed Android App Bundle (AAB) & APK
+        env:
+          RELEASE_STORE_FILE: release.jks
+          RELEASE_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.KEY_ALIAS || env.ACTUAL_KEY_ALIAS || 'key0' }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.KEYSTORE_PASSWORD }}
+        run: |
+          cd android
+          ./gradlew bundleRelease assembleRelease \
+            -PversionCode="${{ env.VERSION_CODE }}" \
+            -PversionName="${{ env.VERSION_NAME }}" \
+            --no-daemon --stacktrace
+
+      - name: Verify Signed Release Bundle
+        run: |
+          AAB_PATH="android/app/build/outputs/bundle/release/app-release.aab"
+          if [ ! -f "$AAB_PATH" ]; then
+            echo "::error::Release AAB was not produced at $AAB_PATH"
+            exit 1
+          fi
+          VERIFY_OUT="$(jarsigner -verify "$AAB_PATH" 2>&1 || true)"
+          if ! echo "$VERIFY_OUT" | grep -q "jar verified"; then
+            echo "::error::Release AAB signature verification failed!"
+            echo "$VERIFY_OUT" | head -n 30
+            exit 1
+          fi
+          echo "AAB signature verified successfully."
+          ls -lh "$AAB_PATH" android/app/build/outputs/apk/release/*.apk
+
+      - name: Upload Build Artifacts (AAB & APK)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArduinoLab3D-v${{ env.VERSION_NAME }}-build-${{ env.VERSION_CODE }}
+          path: |
+            android/app/build/outputs/bundle/release/*.aab
+            android/app/build/outputs/apk/release/*.apk
+          retention-days: 30
+
+      - name: Check Play Store Service Account Secret
+        id: check_playstore_secret
+        env:
+          PLAY_STORE_JSON_KEY: ${{ secrets.PLAY_STORE_JSON_KEY || secrets.PLAYSTORE_SERVICE_ACCOUNT_JSON || secrets.PLAY_CONFIG_JSON }}
+        run: |
+          if [ -z "$PLAY_STORE_JSON_KEY" ]; then
+            echo "has_secret=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::PLAY_STORE_JSON_KEY secret is not configured yet! Skipping Google Play upload. Signed AAB/APK are saved in GitHub Actions artifacts."
+          else
+            echo "has_secret=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Deploy to Google Play Store
+        if: steps.check_playstore_secret.outputs.has_secret == 'true' && env.PLAY_STATUS != 'inProgress'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_STORE_JSON_KEY || secrets.PLAYSTORE_SERVICE_ACCOUNT_JSON || secrets.PLAY_CONFIG_JSON }}
+          packageName: com.royals.arduinolab3d
+          releaseFiles: android/app/build/outputs/bundle/release/app-release.aab
+          tracks: ${{ env.PLAY_TRACK }}
+          status: ${{ env.PLAY_STATUS }}
+          releaseName: ArduinoLab 3D v${{ env.VERSION_NAME }} (Build ${{ env.VERSION_CODE }})
+          whatsNewDirectory: distribution/whatsnew
+
+      - name: Deploy Staged Rollout to Google Play Store
+        if: steps.check_playstore_secret.outputs.has_secret == 'true' && env.PLAY_STATUS == 'inProgress'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_STORE_JSON_KEY || secrets.PLAYSTORE_SERVICE_ACCOUNT_JSON || secrets.PLAY_CONFIG_JSON }}
+          packageName: com.royals.arduinolab3d
+          releaseFiles: android/app/build/outputs/bundle/release/app-release.aab
+          tracks: ${{ env.PLAY_TRACK }}
+          status: inProgress
+          userFraction: ${{ env.PLAY_USER_FRACTION }}
+          releaseName: ArduinoLab 3D v${{ env.VERSION_NAME }} (Build ${{ env.VERSION_CODE }})
+          whatsNewDirectory: distribution/whatsnew
+
+      - name: Write Deployment Summary
+        if: always()
+        run: |
+          {
+            echo "### ArduinoLab 3D Play Store Release Summary"
+            echo ""
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| **Package** | \`com.royals.arduinolab3d\` |"
+            echo "| **Version Name** | \`${VERSION_NAME}\` |"
+            echo "| **Version Code** | \`${VERSION_CODE}\` |"
+            echo "| **Track** | \`${PLAY_TRACK}\` |"
+            echo "| **Status** | \`${PLAY_STATUS}\` |"
+            echo "| **Play Upload** | \`${{ steps.check_playstore_secret.outputs.has_secret == 'true' && 'Attempted' || 'Skipped (missing PLAY_STORE_JSON_KEY)' }}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"

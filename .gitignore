@@ -1,0 +1,31 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Android / Gradle build artifacts
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.apk
+*.aab
+
+# Secrets & signing keys (never commit!)
+play-service-account.json
+*-service-account*.json
+service-account*.json
+*.keystore
+*.jks
+android/app/release.jks
+keystore.properties
+android/keystore.properties
+.env
+.env.*
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.log
+__pycache__/

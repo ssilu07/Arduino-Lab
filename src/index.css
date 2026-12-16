@@ -1,0 +1,230 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    --arduino-teal: #00979d;
+    --cyber-cyan: #06b6d4;
+    --cyber-amber: #f59e0b;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+  }
+
+  html,
+  body,
+  #root {
+    height: 100dvh;
+    width: 100vw;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background-color: #020617;
+    font-family: 'Space Grotesk', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+  }
+}
+
+/* Custom sleek cyber scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.5);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(6, 182, 212, 0.35);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(6, 182, 212, 0.65);
+}
+
+/* Glassmorphism & Maker-Arcade Tactile Surfaces */
+.glass-panel {
+  background: linear-gradient(165deg, rgba(15, 23, 42, 0.88) 0%, rgba(6, 12, 26, 0.92) 100%);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(0, 151, 157, 0.34);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 12px 32px rgba(2, 6, 23, 0.65);
+}
+
+.glass-chip {
+  background: linear-gradient(165deg, rgba(15, 23, 42, 0.86) 0%, rgba(9, 15, 32, 0.92) 100%);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+/* Raised 3D Tactile Maker-Arcade Buttons */
+.btn-3d {
+  position: relative;
+  border-bottom-width: 5px;
+  transition:
+    transform 160ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    border-bottom-width 110ms ease,
+    filter 140ms ease,
+    box-shadow 140ms ease;
+  user-select: none;
+}
+
+.btn-3d:hover:not(:disabled) {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.btn-3d:active:not(:disabled) {
+  transform: translateY(3px);
+  border-bottom-width: 2px;
+}
+
+.btn-3d-teal {
+  background: linear-gradient(180deg, #14b8a6 0%, #00979d 100%);
+  border-color: #0f766e;
+  border-bottom-color: #115e59;
+  color: #020617;
+  box-shadow: 0 6px 20px rgba(0, 151, 157, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.btn-3d-rose {
+  background: linear-gradient(180deg, #f43f5e 0%, #e11d48 100%);
+  border-color: #be123c;
+  border-bottom-color: #881337;
+  color: #ffffff;
+  box-shadow: 0 6px 20px rgba(244, 63, 94, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.btn-3d-amber {
+  background: linear-gradient(180deg, #fbbf24 0%, #f59e0b 100%);
+  border-color: #d97706;
+  border-bottom-color: #92400e;
+  color: #020617;
+  box-shadow: 0 6px 18px rgba(245, 158, 11, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+.btn-3d-cyan {
+  background: linear-gradient(180deg, #22d3ee 0%, #06b6d4 100%);
+  border-color: #0891b2;
+  border-bottom-color: #155e75;
+  color: #020617;
+  box-shadow: 0 6px 18px rgba(6, 182, 212, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.38);
+}
+
+.btn-3d-slate {
+  background: linear-gradient(180deg, rgba(30, 41, 59, 0.96) 0%, rgba(15, 23, 42, 0.98) 100%);
+  border-color: rgba(71, 85, 105, 0.75);
+  border-bottom-color: #0f172a;
+  color: #e2e8f0;
+  box-shadow: 0 4px 12px rgba(2, 6, 23, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.font-display {
+  font-family: 'Chakra Petch', 'Space Grotesk', sans-serif;
+}
+
+@keyframes float-xp {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 10px) scale(0.85);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -6px) scale(1.06);
+  }
+  80% {
+    opacity: 1;
+    transform: translate(-50%, -28px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -44px) scale(0.95);
+  }
+}
+
+.animate-float-xp {
+  animation: float-xp 2.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes ui-shake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  15% { transform: translate3d(-5px, 3px, 0); }
+  30% { transform: translate3d(5px, -3px, 0); }
+  45% { transform: translate3d(-4px, -2px, 0); }
+  60% { transform: translate3d(4px, 2px, 0); }
+  75% { transform: translate3d(-2px, 1px, 0); }
+}
+
+.animate-ui-shake {
+  animation: ui-shake 0.36s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+@keyframes pulse-glow {
+  0%, 100% {
+    box-shadow: 0 0 8px rgba(34, 197, 94, 0.65);
+  }
+  50% {
+    box-shadow: 0 0 18px rgba(34, 197, 94, 0.95);
+  }
+}
+
+.animate-pulse-glow {
+  animation: pulse-glow 1.5s ease-in-out infinite;
+}
+
+@keyframes confetti-fall {
+  0% {
+    transform: translateY(-20px) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(100vh) rotate(720deg);
+    opacity: 0;
+  }
+}
+
+.confetti-piece {
+  animation: confetti-fall 2.6s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
+}
+
+/* Code editor font */
+.font-mono-code {
+  font-family: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+/* Android / iOS / Desktop 9:16 Phone Frame Safe-Area Insets */
+.safe-top {
+  padding-top: max(0.5rem, var(--safe-top, env(safe-area-inset-top, 0px)));
+}
+
+.safe-bottom {
+  padding-bottom: max(0.25rem, var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+}
+
+.safe-px {
+  padding-left: max(0.625rem, var(--safe-left, env(safe-area-inset-left, 0px)));
+  padding-right: max(0.625rem, var(--safe-right, env(safe-area-inset-right, 0px)));
+}
+
+/* Scope position:fixed HUD children cleanly inside the 9:16 desktop phone frame */
+.mobile-frame-viewport {
+  transform: translateZ(0);
+  --safe-top: 34px;
+  --safe-bottom: 18px;
+  --safe-left: 8px;
+  --safe-right: 8px;
+}
+
+.studio-backdrop {
+  background:
+    radial-gradient(circle at 22% 18%, rgba(0, 151, 157, 0.18), transparent 46%),
+    radial-gradient(circle at 78% 82%, rgba(6, 182, 212, 0.14), transparent 48%),
+    radial-gradient(circle at 50% 50%, #091224 0%, #020617 75%);
+}
