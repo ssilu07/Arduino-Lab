@@ -210,7 +210,7 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_STORE_JSON_KEY || secrets.PLAYSTORE_SERVICE_ACCOUNT_JSON || secrets.PLAY_CONFIG_JSON }}
           packageName: com.royals.arduinolab3d
           releaseFiles: android/app/build/outputs/bundle/release/app-release.aab
-          tracks: ${{ env.PLAY_TRACK }}
+          track: ${{ env.PLAY_TRACK }}
           status: ${{ env.PLAY_STATUS }}
           releaseName: ArduinoLab 3D v${{ env.VERSION_NAME }} (Build ${{ env.VERSION_CODE }})
           whatsNewDirectory: distribution/whatsnew
@@ -222,7 +222,7 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_STORE_JSON_KEY || secrets.PLAYSTORE_SERVICE_ACCOUNT_JSON || secrets.PLAY_CONFIG_JSON }}
           packageName: com.royals.arduinolab3d
           releaseFiles: android/app/build/outputs/bundle/release/app-release.aab
-          tracks: ${{ env.PLAY_TRACK }}
+          track: ${{ env.PLAY_TRACK }}
           status: inProgress
           userFraction: ${{ env.PLAY_USER_FRACTION }}
           releaseName: ArduinoLab 3D v${{ env.VERSION_NAME }} (Build ${{ env.VERSION_CODE }})
