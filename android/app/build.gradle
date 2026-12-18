@@ -1,6 +1,6 @@
 apply plugin: 'com.android.application'
 
-def computedVersionCode = project.hasProperty('versionCode') ? project.property('versionCode').toInteger() : (System.getenv('VERSION_CODE') ? System.getenv('VERSION_CODE').toInteger() : 7)
+def computedVersionCode = project.hasProperty('versionCode') ? project.property('versionCode').toInteger() : (System.getenv('VERSION_CODE') ? System.getenv('VERSION_CODE').toInteger() : 8)
 def computedVersionName = project.hasProperty('versionName') ? project.property('versionName').toString() : (System.getenv('VERSION_NAME') ?: "1.0.7")
 
 android {
