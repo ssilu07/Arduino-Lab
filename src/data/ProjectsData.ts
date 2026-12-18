@@ -520,7 +520,7 @@ void loop() {
     challengeChecks: {
       requiredTypes: ['potentiometer', 'led-rgb', 'servo'],
       minWires: 8,
-      codeMustContain: ['analogRead', 'analogWrite', 'servo.write'],
+      codeMustContain: ['analogRead', 'analogWrite', 'write'],
     },
     learnGuide: {
       howItWorks:
@@ -1233,6 +1233,485 @@ void loop() {
     delay(240);
   }
   delay(30);
+}`,
+  },
+
+  // ─── PROJECT 10: DUAL-LDR SOLAR TRACKER ───────────────────────────────────
+  {
+    id: 'solar-tracker-bot',
+    title: 'Dual-LDR Solar Tracker',
+    subtitle: '2× LDR Sensors + Servo Panel + 3D Sun Arc',
+    difficulty: 'Intermediate',
+    description:
+      'Drag the glowing 3D Sun Orb across the sky arc (East ↔ Zenith ↔ West). Two LDR photoresistors compare light intensity so the Arduino smoothly rotates the servo-mounted solar panel directly toward the sun for maximum power!',
+    challengeGoal:
+      'Wire Left LDR to A0, Right LDR to A1, and Servo signal to D9 so the solar panel automatically tracks the moving sun.',
+    challengeChecks: {
+      requiredTypes: ['ldr', 'servo'],
+      minWires: 8,
+      codeMustContain: ['analogRead', 'write'],
+    },
+    learnGuide: {
+      howItWorks:
+        'Two LDR photoresistors mounted on opposite sides of the solar panel continuously measure ambient sunlight on A0 (East/Left) and A1 (West/Right). The Arduino subtracts the two readings to find the light error (`diff = left - right`) and nudges the servo motor on D9 toward the brighter side until both sensors see balanced illumination.',
+      keyConcepts: [
+        {
+          term: 'Dual-LDR Differential',
+          explanation:
+            'Comparing two sensors (`left - right`) tells the controller both WHICH direction the sun moved and HOW strong the imbalance is, ignoring overall cloud brightness changes.',
+        },
+        {
+          term: 'Deadband / Tolerance',
+          explanation:
+            'Ignoring small differences (`-35 <= diff <= 35`) prevents the servo motor from jittering back and forth when the panel is already aligned with the sun.',
+        },
+        {
+          term: 'Servo Feedback Loop',
+          explanation:
+            'As the panel rotates toward the brighter sensor, the light difference shrinks to zero — a classic closed-loop proportional tracking controller.',
+        },
+      ],
+      wiringTable: [
+        { from: '5V / GND', to: 'Both LDRs + Servo VCC / GND', purpose: 'Distributes 5V power and shared ground via breadboard rails' },
+        { from: 'A0', to: 'Left LDR SIG (East)', purpose: 'Reads East/Left sunlight intensity (0–1023)' },
+        { from: 'A1', to: 'Right LDR SIG (West)', purpose: 'Reads West/Right sunlight intensity (0–1023)' },
+        { from: 'D9', to: 'Servo SIG (PWM)', purpose: 'Rotates the solar panel smoothly between 15° and 165°' },
+      ],
+    },
+    components: [
+      {
+        id: 'ldr_left',
+        type: 'ldr',
+        label: 'LDR Left (East)',
+        position: { x: -2.2, y: 0, z: -2.1 },
+        state: { lightLevel: 650 },
+      },
+      {
+        id: 'ldr_right',
+        type: 'ldr',
+        label: 'LDR Right (West)',
+        position: { x: -0.6, y: 0, z: -2.1 },
+        state: { lightLevel: 420 },
+      },
+      {
+        id: 'servo_solar',
+        type: 'servo',
+        label: 'Tracker Servo',
+        position: { x: 1.8, y: 0, z: -2.0 },
+        state: { servoAngle: 90 },
+      },
+    ],
+    wires: [
+      { id: 'sol_5v', from: 'arduino:5V', to: 'bb:rail-top-pos-1', color: '#ef4444' },
+      { id: 'sol_gnd', from: 'arduino:GND1', to: 'bb:rail-top-neg-1', color: '#1e293b' },
+      { id: 'sol_ll_v', from: 'comp:ldr_left:vcc', to: 'bb:rail-top-pos-3', color: '#ef4444' },
+      { id: 'sol_ll_g', from: 'comp:ldr_left:gnd', to: 'bb:rail-top-neg-3', color: '#1e293b' },
+      { id: 'sol_ll_s', from: 'arduino:A0', to: 'comp:ldr_left:sig', color: '#22c55e' },
+      { id: 'sol_lr_v', from: 'comp:ldr_right:vcc', to: 'bb:rail-top-pos-5', color: '#ef4444' },
+      { id: 'sol_lr_g', from: 'comp:ldr_right:gnd', to: 'bb:rail-top-neg-5', color: '#1e293b' },
+      { id: 'sol_lr_s', from: 'arduino:A1', to: 'comp:ldr_right:sig', color: '#06b6d4' },
+      { id: 'sol_sv_v', from: 'comp:servo_solar:vcc', to: 'bb:rail-top-pos-8', color: '#ef4444' },
+      { id: 'sol_sv_g', from: 'comp:servo_solar:gnd', to: 'bb:rail-top-neg-8', color: '#1e293b' },
+      { id: 'sol_sv_s', from: 'arduino:D9', to: 'comp:servo_solar:sig', color: '#f97316' },
+    ],
+    blocks: [
+      { id: 'sol_b1', section: 'setup', kind: 'serialBegin', params: { baud: 9600 } },
+      { id: 'sol_b2', section: 'setup', kind: 'servoAttach', params: { pin: 9 } },
+      { id: 'sol_b3', section: 'setup', kind: 'servoWrite', params: { angle: 90 } },
+      { id: 'sol_b4', section: 'loop', kind: 'readAnalog', params: { varName: 'left', pin: 'A0' } },
+      { id: 'sol_b5', section: 'loop', kind: 'readAnalog', params: { varName: 'right', pin: 'A1' } },
+      { id: 'sol_b6', section: 'loop', kind: 'setVar', params: { varName: 'diff', value: 'left - right' } },
+      {
+        id: 'sol_b7',
+        section: 'loop',
+        kind: 'ifBlock',
+        params: { condition: 'left > right + 40' },
+        thenBlocks: [
+          { id: 'sol_b7a', section: 'loop', kind: 'serialPrint', params: { text: 'Tracking EAST (Left)' } },
+          { id: 'sol_b7b', section: 'loop', kind: 'servoWrite', params: { angle: 135 } },
+        ],
+        elseBlocks: [
+          {
+            id: 'sol_b7c',
+            section: 'loop',
+            kind: 'ifBlock',
+            params: { condition: 'right > left + 40' },
+            thenBlocks: [
+              { id: 'sol_b7d', section: 'loop', kind: 'serialPrint', params: { text: 'Tracking WEST (Right)' } },
+              { id: 'sol_b7e', section: 'loop', kind: 'servoWrite', params: { angle: 45 } },
+            ],
+            elseBlocks: [
+              { id: 'sol_b7f', section: 'loop', kind: 'serialPrint', params: { text: 'Aligned with Sun!' } },
+              { id: 'sol_b7g', section: 'loop', kind: 'servoWrite', params: { angle: 90 } },
+            ],
+          },
+        ],
+      },
+      { id: 'sol_b8', section: 'loop', kind: 'delay', params: { ms: 80 } },
+    ],
+    code: `#include <Servo.h>
+
+// Project 10: Dual-LDR Solar Tracker
+// Drag the glowing 3D Sun Orb left & right across the sky!
+
+Servo tracker;
+int angle = 90;
+
+void setup() {
+  Serial.begin(9600);
+  tracker.attach(9);
+  tracker.write(angle);
+  Serial.println("Solar Tracker Ready!");
+}
+
+void loop() {
+  int left = analogRead(A0);
+  int right = analogRead(A1);
+  int diff = left - right;
+
+  if (diff > 35 && angle < 165) {
+    angle = angle + 4;
+    tracker.write(angle);
+  } else if (diff < -35 && angle > 15) {
+    angle = angle - 4;
+    tracker.write(angle);
+  }
+
+  Serial.println("L=" + String(left) + " R=" + String(right) + " Ang=" + String(angle));
+  delay(80);
+}`,
+  },
+
+  // ─── PROJECT 11: ULTRASONIC RADAR SCANNER ──────────────────────────────────
+  {
+    id: 'ultrasonic-radar-scanner',
+    title: 'Ultrasonic Radar Scanner',
+    subtitle: 'Servo + HC-SR04 + Live 3D Sonar Sweep',
+    difficulty: 'Intermediate',
+    description:
+      'Watch a Servo-mounted HC-SR04 sensor sweep from 15° to 165° like a sci-fi sonar radar! Drag the 3D target blocks inside the semicircular scan zone and see live green/red radar blips plotted in real time.',
+    challengeGoal:
+      'Wire an HC-SR04 sensor (D7/D6), Servo motor (D9), and Buzzer (D8) so the scanner sweeps 15°–165° and detects nearby targets.',
+    challengeChecks: {
+      requiredTypes: ['ultrasonic', 'servo', 'buzzer'],
+      minWires: 8,
+      codeMustContain: ['readUltrasonic', 'write', 'tone'],
+    },
+    learnGuide: {
+      howItWorks:
+        'Mounting an HC-SR04 ultrasonic sensor on top of a servo motor turns a 1D distance finder into a 2D polar radar scanner. As the servo rotates through angles from 15° to 165°, the Arduino pings the HC-SR04 at every step and pairs each measured distance (r) with the servo angle (θ) — the exact principle behind real-world sonar, LiDAR, and autonomous robotics mapping.',
+      keyConcepts: [
+        {
+          term: 'Polar Coordinates (r, θ)',
+          explanation:
+            'Servo sets angle θ (15°–165°), HC-SR04 measures radius r (cm). Combining both pinpoints any target in 2D space.',
+        },
+        {
+          term: 'Sweep Loop',
+          explanation:
+            'Smoothly increments and reverses angle with step to scan back and forth across the full 150° radar arc.',
+        },
+        {
+          term: 'Target Threshold',
+          explanation:
+            'Triggers piezo alert tone on D8, lights the scan LED on D11, and flashes a red radar blip when distance < 25 cm.',
+        },
+      ],
+      wiringTable: [
+        { from: '5V / GND', to: 'HC-SR04, Servo, Buzzer GND', purpose: 'Distributes 5V power and shared ground via breadboard rails' },
+        { from: 'D7 / D6', to: 'HC-SR04 TRIG / ECHO', purpose: 'Triggers ultrasonic pulse and measures echo return time' },
+        { from: 'D9', to: 'Servo SIG (PWM)', purpose: 'Sweeps the turret smoothly between 15° and 165°' },
+        { from: 'D8', to: 'Piezo Buzzer (+)', purpose: 'Sounds proximity alert tone when target < 25 cm' },
+        { from: 'D11', to: '220Ω → Scan LED (+)', purpose: 'Lights green indicator LED on target lock' },
+      ],
+    },
+    components: [
+      {
+        id: 'us_radar',
+        type: 'ultrasonic',
+        label: 'HC-SR04 Scanner',
+        position: { x: -2.4, y: 0, z: -2.4 },
+        state: { distanceCm: 45 },
+      },
+      {
+        id: 'servo_radar',
+        type: 'servo',
+        label: 'Sweep Servo',
+        position: { x: 0.8, y: 0, z: -2.2 },
+        state: { servoAngle: 90 },
+      },
+      {
+        id: 'buz_radar',
+        type: 'buzzer',
+        label: 'Radar Alert',
+        position: { x: 3.4, y: 0, z: -2.2 },
+        state: { buzzerFreq: 0 },
+      },
+      {
+        id: 'led_radar',
+        type: 'led-green',
+        label: 'Scan LED',
+        position: { x: 3.4, y: 0, z: -0.9 },
+        state: { brightness: 0, burnt: false },
+      },
+      {
+        id: 'res_radar',
+        type: 'resistor-220',
+        label: 'R1 220Ω',
+        position: { x: 2.0, y: 0, z: -0.9 },
+        state: {},
+      },
+    ],
+    wires: [
+      { id: 'rad_5v', from: 'arduino:5V', to: 'bb:rail-top-pos-1', color: '#ef4444' },
+      { id: 'rad_gnd', from: 'arduino:GND1', to: 'bb:rail-top-neg-1', color: '#1e293b' },
+      { id: 'rad_us_v', from: 'comp:us_radar:vcc', to: 'bb:rail-top-pos-3', color: '#ef4444' },
+      { id: 'rad_us_g', from: 'comp:us_radar:gnd', to: 'bb:rail-top-neg-3', color: '#1e293b' },
+      { id: 'rad_us_t', from: 'arduino:D7', to: 'comp:us_radar:trig', color: '#06b6d4' },
+      { id: 'rad_us_e', from: 'arduino:D6', to: 'comp:us_radar:echo', color: '#eab308' },
+      { id: 'rad_sv_v', from: 'comp:servo_radar:vcc', to: 'bb:rail-top-pos-6', color: '#ef4444' },
+      { id: 'rad_sv_g', from: 'comp:servo_radar:gnd', to: 'bb:rail-top-neg-6', color: '#1e293b' },
+      { id: 'rad_sv_s', from: 'arduino:D9', to: 'comp:servo_radar:sig', color: '#f97316' },
+      { id: 'rad_bz_p', from: 'arduino:D8', to: 'comp:buz_radar:pos', color: '#a855f7' },
+      { id: 'rad_bz_n', from: 'comp:buz_radar:neg', to: 'bb:rail-top-neg-9', color: '#1e293b' },
+      { id: 'rad_r1_1', from: 'arduino:D11', to: 'comp:res_radar:p1', color: '#22c55e' },
+      { id: 'rad_r1_2', from: 'comp:res_radar:p2', to: 'comp:led_radar:anode', color: '#22c55e' },
+      { id: 'rad_ld_c', from: 'comp:led_radar:cathode', to: 'bb:rail-top-neg-11', color: '#1e293b' },
+    ],
+    blocks: [
+      { id: 'rad_b1', section: 'setup', kind: 'serialBegin', params: { baud: 9600 } },
+      { id: 'rad_b2', section: 'setup', kind: 'pinMode', params: { pin: 11, mode: 'OUTPUT' } },
+      { id: 'rad_b3', section: 'setup', kind: 'servoAttach', params: { pin: 9 } },
+      { id: 'rad_b4', section: 'loop', kind: 'readUltrasonic', params: { varName: 'dist', trig: 7, echo: 6 } },
+      { id: 'rad_b5', section: 'loop', kind: 'servoWrite', params: { angle: 90 } },
+      {
+        id: 'rad_b6',
+        section: 'loop',
+        kind: 'ifBlock',
+        params: { condition: 'dist < 25' },
+        thenBlocks: [
+          { id: 'rad_b6a', section: 'loop', kind: 'tone', params: { pin: 8, freq: 1200 } },
+          { id: 'rad_b6b', section: 'loop', kind: 'digitalWrite', params: { pin: 11, value: 'HIGH' } },
+        ],
+        elseBlocks: [
+          { id: 'rad_b6c', section: 'loop', kind: 'noTone', params: { pin: 8 } },
+          { id: 'rad_b6d', section: 'loop', kind: 'digitalWrite', params: { pin: 11, value: 'LOW' } },
+        ],
+      },
+      { id: 'rad_b7', section: 'loop', kind: 'serialPrint', params: { text: 'dist' } },
+      { id: 'rad_b8', section: 'loop', kind: 'delay', params: { ms: 80 } },
+    ],
+    code: `#include <Servo.h>
+
+// Project: Ultrasonic Radar Scanner
+// Sweeps HC-SR04 from 15° to 165° and reports live distance!
+
+Servo radarServo;
+int angle = 15;
+int step = 3;
+
+void setup() {
+  Serial.begin(9600);
+  radarServo.attach(9);
+  pinMode(11, OUTPUT);
+  radarServo.write(angle);
+  Serial.println("Radar Scanner Online!");
+}
+
+void loop() {
+  radarServo.write(angle);
+  int dist = readUltrasonic(7, 6);
+
+  if (dist < 25) {
+    tone(8, 1400);
+    digitalWrite(11, HIGH);
+  } else {
+    noTone(8);
+    digitalWrite(11, LOW);
+  }
+
+  Serial.println("ANG=" + String(angle) + " DIST=" + String(dist) + "cm");
+
+  angle = angle + step;
+  if (angle >= 165 || angle <= 15) {
+    step = 0 - step;
+  }
+  delay(65);
+}`,
+  },
+
+  // ─── PROJECT 12: REACTION TIME REFLEX GAME ────────────────────────────────
+  {
+    id: 'reaction-time-game',
+    title: 'Reaction Time Game',
+    subtitle: 'Green LED + Arcade Button + LCD1602 + Buzzer',
+    difficulty: 'Beginner',
+    description:
+      'Test your human reflexes down to the millisecond! Press Start, wait for the glowing Green LED & beep, then smash the 3D Arcade Button as fast as you can. Beat your personal best and share your score!',
+    challengeGoal:
+      'Wire a Push Button (D2), Green LED (D9 + 220Ω), Buzzer (D8), and LCD1602 to build a working millisecond reflex tester.',
+    challengeChecks: {
+      requiredTypes: ['button', 'led-green', 'resistor-220', 'buzzer', 'lcd1602'],
+      minWires: 8,
+      codeMustContain: ['digitalRead', 'digitalWrite', 'lcd.print'],
+    },
+    learnGuide: {
+      howItWorks:
+        'The Arduino waits a random suspense window while holding the Red WAIT LED high, then triggers a visual (Green GO! LED) + audio (piezo beep) stimulus. It uses millis() to measure the exact elapsed time until the arcade button pulls D2 LOW (INPUT_PULLUP), and prints your reaction speed in milliseconds on the LCD1602 and Serial Monitor.',
+      keyConcepts: [
+        {
+          term: 'INPUT_PULLUP',
+          explanation:
+            'Button reads HIGH when released and LOW when pressed—no external pull-up resistor needed.',
+        },
+        {
+          term: 'False-Start Detection',
+          explanation:
+            'Pressing before the green LED lights up triggers a foul buzzer tone.',
+        },
+        {
+          term: 'Reaction Window (ms)',
+          explanation:
+            'Typical human visual reflex is 180–280 ms; under 180 ms is pro-gamer speed!',
+        },
+      ],
+      wiringTable: [
+        { from: '5V / GND', to: 'LCD1602, Button Pin 2, LED Cathodes, Buzzer (-)', purpose: 'Shared 5V power and ground rail distribution' },
+        { from: 'D2', to: 'Push Button Pin 1 (INPUT_PULLUP)', purpose: 'Detects smash press when pulled LOW to GND' },
+        { from: 'D9', to: '220Ω Resistor → Green LED (+)', purpose: 'Visual GO! stimulus beacon' },
+        { from: 'D11', to: '220Ω Resistor → Red LED (+)', purpose: 'WAIT / Foul indicator beacon' },
+        { from: 'D8', to: 'Piezo Buzzer (+)', purpose: 'Plays GO! beep and foul tone' },
+      ],
+    },
+    components: [
+      {
+        id: 'btn_react',
+        type: 'button',
+        label: 'Smash Button',
+        position: { x: -2.6, y: 0, z: -1.8 },
+        state: { pressed: false },
+      },
+      {
+        id: 'led_go',
+        type: 'led-green',
+        label: 'GO! LED',
+        position: { x: -0.6, y: 0, z: -2.2 },
+        state: { brightness: 0, burnt: false },
+      },
+      {
+        id: 'res_go',
+        type: 'resistor-220',
+        label: 'R1 220Ω',
+        position: { x: -0.6, y: 0, z: -1.0 },
+        state: {},
+      },
+      {
+        id: 'led_wait',
+        type: 'led-red',
+        label: 'WAIT LED',
+        position: { x: 0.6, y: 0, z: -2.2 },
+        state: { brightness: 0, burnt: false },
+      },
+      {
+        id: 'res_wait',
+        type: 'resistor-220',
+        label: 'R2 220Ω',
+        position: { x: 0.6, y: 0, z: -1.0 },
+        state: {},
+      },
+      {
+        id: 'buz_react',
+        type: 'buzzer',
+        label: 'Start Beep',
+        position: { x: 2.8, y: 0, z: -1.0 },
+        state: { buzzerFreq: 0 },
+      },
+      {
+        id: 'lcd_react',
+        type: 'lcd1602',
+        label: 'Score LCD',
+        position: { x: 2.8, y: 0, z: -2.6 },
+        state: { lcdPowered: false, lcdLines: ['                ', '                '] },
+      },
+    ],
+    wires: [
+      { id: 'rct_5v', from: 'arduino:5V', to: 'bb:rail-top-pos-1', color: '#ef4444' },
+      { id: 'rct_gnd', from: 'arduino:GND1', to: 'bb:rail-top-neg-1', color: '#1e293b' },
+      { id: 'rct_btn_1', from: 'arduino:D2', to: 'comp:btn_react:p1', color: '#06b6d4' },
+      { id: 'rct_btn_2', from: 'comp:btn_react:p2', to: 'bb:rail-top-neg-2', color: '#1e293b' },
+      { id: 'rct_go_r1', from: 'arduino:D9', to: 'comp:res_go:p1', color: '#22c55e' },
+      { id: 'rct_go_r2', from: 'comp:res_go:p2', to: 'comp:led_go:anode', color: '#22c55e' },
+      { id: 'rct_go_c', from: 'comp:led_go:cathode', to: 'bb:rail-top-neg-5', color: '#1e293b' },
+      { id: 'rct_wt_r1', from: 'arduino:D11', to: 'comp:res_wait:p1', color: '#ef4444' },
+      { id: 'rct_wt_r2', from: 'comp:res_wait:p2', to: 'comp:led_wait:anode', color: '#ef4444' },
+      { id: 'rct_wt_c', from: 'comp:led_wait:cathode', to: 'bb:rail-top-neg-6', color: '#1e293b' },
+      { id: 'rct_bz_p', from: 'arduino:D8', to: 'comp:buz_react:pos', color: '#a855f7' },
+      { id: 'rct_bz_n', from: 'comp:buz_react:neg', to: 'bb:rail-top-neg-9', color: '#1e293b' },
+      { id: 'rct_lcd_v', from: 'comp:lcd_react:vcc', to: 'bb:rail-top-pos-7', color: '#ef4444' },
+      { id: 'rct_lcd_g', from: 'comp:lcd_react:gnd', to: 'bb:rail-top-neg-7', color: '#1e293b' },
+    ],
+    blocks: [
+      { id: 'rct_b1', section: 'setup', kind: 'serialBegin', params: { baud: 9600 } },
+      { id: 'rct_b2', section: 'setup', kind: 'pinMode', params: { pin: 2, mode: 'INPUT_PULLUP' } },
+      { id: 'rct_b3', section: 'setup', kind: 'pinMode', params: { pin: 9, mode: 'OUTPUT' } },
+      { id: 'rct_b4', section: 'setup', kind: 'pinMode', params: { pin: 11, mode: 'OUTPUT' } },
+      { id: 'rct_b5', section: 'setup', kind: 'lcdClear', params: {} },
+      { id: 'rct_b6', section: 'setup', kind: 'lcdPrint', params: { text: 'PRESS TO START' } },
+      { id: 'rct_b7', section: 'loop', kind: 'readDigital', params: { varName: 'btn', pin: 2 } },
+      { id: 'rct_b8', section: 'loop', kind: 'digitalWrite', params: { pin: 11, value: 'HIGH' } },
+      { id: 'rct_b9', section: 'loop', kind: 'delay', params: { ms: 800 } },
+      { id: 'rct_b10', section: 'loop', kind: 'digitalWrite', params: { pin: 9, value: 'HIGH' } },
+      { id: 'rct_b11', section: 'loop', kind: 'tone', params: { pin: 8, freq: 1000 } },
+      { id: 'rct_b12', section: 'loop', kind: 'delay', params: { ms: 150 } },
+      { id: 'rct_b13', section: 'loop', kind: 'noTone', params: { pin: 8 } },
+    ],
+    code: `// Project: Reaction Time Reflex Game
+// Wait for GREEN LED + Beep, then smash the 3D Button!
+
+int bestMs = 9999;
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(2, INPUT_PULLUP);
+  pinMode(9, OUTPUT);
+  pinMode(11, OUTPUT);
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  lcd.print("REFLEX TESTER");
+  lcd.setCursor(0, 1);
+  lcd.print("WAIT FOR GREEN!");
+  Serial.println("Reaction Game Ready!");
+}
+
+void loop() {
+  digitalWrite(9, LOW);
+  digitalWrite(11, HIGH);
+  delay(1200 + random(400, 1800));
+
+  digitalWrite(11, LOW);
+  digitalWrite(9, HIGH);
+  tone(8, 1100);
+  delay(90);
+  noTone(8);
+
+  int startMs = millis();
+  while (digitalRead(2) == HIGH) {
+    delay(10);
+  }
+  int reaction = millis() - startMs;
+  digitalWrite(9, LOW);
+
+  if (reaction < bestMs) {
+    bestMs = reaction;
+  }
+
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  lcd.print("TIME: " + String(reaction) + " ms");
+  lcd.setCursor(0, 1);
+  lcd.print("BEST: " + String(bestMs) + " ms");
+  Serial.println("REACTION=" + String(reaction) + "ms BEST=" + String(bestMs) + "ms");
+  delay(1800);
 }`,
   },
 ];

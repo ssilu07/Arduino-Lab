@@ -1,7 +1,7 @@
 apply plugin: 'com.android.application'
 
-def computedVersionCode = project.hasProperty('versionCode') ? project.property('versionCode').toInteger() : (System.getenv('VERSION_CODE') ? System.getenv('VERSION_CODE').toInteger() : 4)
-def computedVersionName = project.hasProperty('versionName') ? project.property('versionName').toString() : (System.getenv('VERSION_NAME') ?: "1.0.3")
+def computedVersionCode = project.hasProperty('versionCode') ? project.property('versionCode').toInteger() : (System.getenv('VERSION_CODE') ? System.getenv('VERSION_CODE').toInteger() : 7)
+def computedVersionName = project.hasProperty('versionName') ? project.property('versionName').toString() : (System.getenv('VERSION_NAME') ?: "1.0.7")
 
 android {
     namespace "com.royals.arduinolab3d"
@@ -42,7 +42,13 @@ android {
         }
     }
     buildTypes {
+        debug {
+            // Official Google AdMob Test App ID for Debug builds
+            resValue "string", "admob_app_id", "ca-app-pub-3940256099942544~3347511713"
+        }
         release {
+            // Real Production AdMob App ID for Release builds
+            resValue "string", "admob_app_id", "ca-app-pub-1811294933992844~4191289072"
             if (signingConfigs.release.storeFile != null && signingConfigs.release.storeFile.exists()) {
                 signingConfig signingConfigs.release
             }

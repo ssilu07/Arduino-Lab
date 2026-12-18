@@ -107,7 +107,7 @@ jobs:
           VAR_PLAY_TRACK: ${{ vars.PLAY_TRACK }}
           VAR_PLAY_STATUS: ${{ vars.PLAY_STATUS }}
         run: |
-          BASE_OFFSET=3
+          BASE_OFFSET=6
           DEFAULT_CODE=$((BASE_OFFSET + GITHUB_RUN_NUMBER))
 
           if [ -n "$INPUT_VERSION_CODE" ]; then

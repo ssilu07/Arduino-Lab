@@ -51,7 +51,7 @@ import {
 } from './engine/ArduinoInterpreter';
 import { audioSynth } from './engine/AudioSynth';
 import { CameraPreset, ThreeWorkbench } from './three/ThreeWorkbench';
-import { StageTelemetry } from './three/ProjectStage3D';
+import { StageTelemetry, ReactionPhase } from './three/ProjectStage3D';
 import { RoverTelemetry } from './three/RoverArena3D';
 import { COMPONENT_CATALOG, WorkbenchHUD } from './components/WorkbenchHUD';
 import { getProjectTutorialSteps, TutorialOverlay } from './components/TutorialOverlay';
@@ -62,6 +62,8 @@ import {
   getComponentArduinoPins,
 } from './utils/CodePinMapper';
 import { NativeBridge } from './utils/NativeBridge';
+import { ProUpgradeModal, type RewardGateContext } from './components/ProUpgradeModal';
+import { monetizationService, type MonetizationState } from './utils/MonetizationService';
 
 const STORAGE_KEY = 'arduinolab3d_saved_v1';
 const CHALLENGES_KEY = 'arduinolab3d_challenges_v1';
@@ -73,6 +75,7 @@ const CUSTOM_WIRES_KEY = 'arduinolab3d_custom_wires_v1';
 const PERF_MODE_KEY = 'arduinolab3d_perf_mode_v1';
 const XRAY_MODE_KEY = 'arduinolab3d_xray_v1';
 const TOUR_DONE_KEY = 'arduinolab3d_tour_done_v1';
+const REACTION_BEST_KEY = 'arduinolab3d_reaction_best_ms';
 
 function buildCodeSkeletonHint(project: RoboticsProject): string {
   const skeletons: Record<string, string> = {
@@ -139,6 +142,20 @@ function buildCodeSkeletonHint(project: RoboticsProject): string {
       '//   int dist = readUltrasonic(9, 8);',
       '//   if (dist < 25) { /* reverse & turn */ }',
       '//   else { analogWrite(5, 200); analogWrite(6, 200); /* drive forward */ }',
+      '// ──────────────────────────────────────────────────────────',
+    ].join('\n'),
+    'reaction-time-game': [
+      '// ── HINT 3: C++ SKELETON ──────────────────────────────────',
+      '// Button=D2 (INPUT_PULLUP) | GO LED=D9 | WAIT LED=D11 | Buzzer=D8',
+      '// In setup(): pinMode(2, INPUT_PULLUP); pinMode(9, OUTPUT); pinMode(11, OUTPUT);',
+      '// In loop():',
+      '//   digitalWrite(9, LOW); digitalWrite(11, HIGH);',
+      '//   delay(1200 + random(400, 1800));',
+      '//   digitalWrite(11, LOW); digitalWrite(9, HIGH);',
+      '//   int startMs = millis();',
+      '//   while (digitalRead(2) == HIGH) { delay(10); }',
+      '//   int reaction = millis() - startMs;',
+      '//   lcd.print("TIME: " + String(reaction) + " ms");',
       '// ──────────────────────────────────────────────────────────',
     ].join('\n'),
   };
@@ -252,6 +269,9 @@ export default function App() {
     return merged;
   });
   const [projectHubOpen, setProjectHubOpen] = useState<boolean>(false);
+  const [proModalOpen, setProModalOpen] = useState<boolean>(false);
+  const [rewardGate, setRewardGate] = useState<RewardGateContext | null>(null);
+  const [monetization, setMonetization] = useState<MonetizationState>(() => monetizationService.getState());
   const [challengeCompleteModal, setChallengeCompleteModal] = useState<{ title: string; stars: number } | null>(null);
   const [xpTotal, setXpTotal] = useState<number>(() => {
     try {
@@ -337,6 +357,7 @@ export default function App() {
   const [activeCameraPreset, setActiveCameraPreset] = useState<CameraPreset>('iso');
   const [roverArenaMode, setRoverArenaMode] = useState<boolean>(Boolean(initial.project.launchRoverArena));
   const [stageMode, setStageMode] = useState<boolean>(false);
+  const [solarAutoSweep, setSolarAutoSweep] = useState<boolean>(false);
   const [stageTelemetry, setStageTelemetry] = useState<StageTelemetry>({
     projectId: initial.project.id,
     primaryLabel: 'Stage',
@@ -352,6 +373,32 @@ export default function App() {
     z: 2.5,
     headingDeg: 0,
   });
+
+  // ─── Reaction Time Reflex Game State ──────────────────────────────────────
+  const [reactionBestMs, setReactionBestMs] = useState<number | null>(() => {
+    try {
+      const raw = localStorage.getItem(REACTION_BEST_KEY);
+      if (!raw) return null;
+      const n = parseInt(raw, 10);
+      return Number.isFinite(n) && n > 0 && n < 60000 ? n : null;
+    } catch {
+      return null;
+    }
+  });
+  const [reactionLastMs, setReactionLastMs] = useState<number | null>(null);
+  const [reactionPhase, setReactionPhase] = useState<ReactionPhase>('READY');
+  const [reactionIsNewBest, setReactionIsNewBest] = useState<boolean>(false);
+
+  const reactionBestRef = useRef<number | null>(reactionBestMs);
+  reactionBestRef.current = reactionBestMs;
+  const reactionLastRef = useRef<number | null>(reactionLastMs);
+  reactionLastRef.current = reactionLastMs;
+  const reactionPhaseRef = useRef<ReactionPhase>(reactionPhase);
+  reactionPhaseRef.current = reactionPhase;
+  const reactionNewBestRef = useRef<boolean>(reactionIsNewBest);
+  reactionNewBestRef.current = reactionIsNewBest;
+  const reactionGoStartRef = useRef<number | null>(null);
+  const reactionHoldUntilRef = useRef<number>(0);
 
   const [pinStates, setPinStates] = useState<Record<ArduinoPinId, PinElectricalState>>(createInitialPinStates);
   const [serialLogs, setSerialLogs] = useState<SerialEntry[]>([]);
@@ -446,6 +493,7 @@ export default function App() {
       if (score >= total && total > 0) {
         unlockBadgeRef.current('quiz-whiz');
       }
+      monetizationService.showInterstitialIfReady().catch(() => {});
     },
     [awardXp]
   );
@@ -504,6 +552,8 @@ export default function App() {
   roverArenaModeRef.current = roverArenaMode;
   const stageModeRef = useRef<boolean>(stageMode);
   stageModeRef.current = stageMode;
+  const activeProjectIdRef = useRef<string>(activeProjectId);
+  activeProjectIdRef.current = activeProjectId;
   const breakpointsRef = useRef<Set<number>>(breakpoints);
   const executionSpeedRef = useRef<ExecutionSpeed>(executionSpeed);
   const pinStatesRef = useRef<Record<ArduinoPinId, PinElectricalState>>(createInitialPinStates());
@@ -922,6 +972,9 @@ export default function App() {
         setComponents((prev) =>
           prev.map((c) => (c.id === componentId ? { ...c, state: { ...c.state, pressed } } : c))
         );
+        if (componentId === 'btn_react' && pressed && activeProjectIdRef.current === 'reaction-time-game') {
+          handleReactionSmashRef.current();
+        }
       },
       onSwitchToggle: (componentId) => {
         audioSynth.playButtonClick(true);
@@ -1047,6 +1100,12 @@ export default function App() {
 
   useEffect(() => {
     NativeBridge.configureStatusBar();
+    const unsubMonetization = monetizationService.subscribe((next) => {
+      setMonetization(next);
+    });
+    monetizationService.initialize().then(() => {
+      monetizationService.showBanner().catch(() => {});
+    });
 
     const unregister = NativeBridge.registerBackButtonHandler(() => {
       // 1. Close open modals or drawer first
@@ -1094,7 +1153,10 @@ export default function App() {
       return true;
     });
 
-    return unregister;
+    return () => {
+      unsubMonetization();
+      unregister();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1130,6 +1192,153 @@ export default function App() {
     }
   }, [completedChallenges.size, unlockBadge]);
 
+  // Turn off Solar Tracker auto-sweep if switching project or leaving Live 3D Stage
+  useEffect(() => {
+    if (!stageMode || activeProjectId !== 'solar-tracker-bot') {
+      setSolarAutoSweep(false);
+    }
+  }, [stageMode, activeProjectId]);
+
+  // Smoothly sweep the 3D Sun Orb across East (165°) ↔ West (15°) when Auto Sweep is ON
+  useEffect(() => {
+    if (!solarAutoSweep || !stageMode || activeProjectId !== 'solar-tracker-bot') return;
+    let t = 0;
+    const id = window.setInterval(() => {
+      t += 0.045;
+      const angle = Math.round(90 + Math.sin(t) * 68); // 22° .. 158°
+      workbenchRef.current?.setSolarSunAngle(angle);
+    }, 60);
+    return () => window.clearInterval(id);
+  }, [solarAutoSweep, stageMode, activeProjectId]);
+
+  // ─── Reaction Time Reflex Game Core Handler & Space Shortcut ─────────────
+  const handleReactionSmash = useCallback(() => {
+    if (activeProjectIdRef.current !== 'reaction-time-game') return;
+    if (!isRunningRef.current) {
+      pushAlert('info', 'Press RUN first', 'Start the simulation, wait for GREEN + beep, then smash!');
+      return;
+    }
+
+    const now = performance.now();
+    const currentPhase = reactionPhaseRef.current;
+
+    if (currentPhase === 'WAIT') {
+      // False-start detection!
+      reactionPhaseRef.current = 'FOUL';
+      reactionNewBestRef.current = false;
+      reactionHoldUntilRef.current = now + 900;
+      setReactionPhase('FOUL');
+      setReactionIsNewBest(false);
+      audioSynth.playErrorBuzz();
+      NativeBridge.hapticHeavy();
+      pushAlert('error', 'Too Early!', 'False start! Wait until the Green LED lights up.');
+      workbenchRef.current?.setReactionGameState({
+        phase: 'FOUL',
+        lastMs: reactionLastRef.current,
+        bestMs: reactionBestRef.current,
+        isNewBest: false,
+      });
+      return;
+    }
+
+    if (currentPhase === 'GO' && reactionGoStartRef.current !== null) {
+      const elapsedMs = Math.max(1, Math.round(now - reactionGoStartRef.current));
+      reactionGoStartRef.current = null;
+      reactionLastRef.current = elapsedMs;
+      setReactionLastMs(elapsedMs);
+
+      const prevBest = reactionBestRef.current;
+      const isNewBest = prevBest === null || elapsedMs < prevBest;
+      if (isNewBest) {
+        reactionBestRef.current = elapsedMs;
+        setReactionBestMs(elapsedMs);
+        try {
+          localStorage.setItem(REACTION_BEST_KEY, String(elapsedMs));
+        } catch {
+          // ignore storage quota errors
+        }
+        audioSynth.playSuccessChime();
+        NativeBridge.hapticHeavy();
+        const tier =
+          elapsedMs < 180 ? 'GODLIKE' : elapsedMs < 250 ? 'PRO' : elapsedMs < 350 ? 'FAST' : 'GOOD';
+        pushAlert('success', `New Personal Best: ${elapsedMs} ms!`, `${tier} reflex speed saved! Tap Share Score to brag.`);
+      } else {
+        audioSynth.playWireSnap();
+        NativeBridge.hapticMedium();
+      }
+
+      reactionNewBestRef.current = isNewBest;
+      reactionPhaseRef.current = 'RESULT';
+      reactionHoldUntilRef.current = now + 1500;
+      setReactionIsNewBest(isNewBest);
+      setReactionPhase('RESULT');
+      workbenchRef.current?.setReactionGameState({
+        phase: 'RESULT',
+        lastMs: elapsedMs,
+        bestMs: reactionBestRef.current,
+        isNewBest,
+      });
+    }
+  }, [pushAlert]);
+
+  const handleReactionSmashRef = useRef(handleReactionSmash);
+  handleReactionSmashRef.current = handleReactionSmash;
+
+  const handleReactionButtonPress = useCallback((pressed: boolean) => {
+    audioSynth.playButtonClick(pressed);
+    if (pressed) {
+      NativeBridge.hapticMedium();
+      handleReactionSmashRef.current();
+    } else {
+      NativeBridge.hapticLight();
+    }
+    setComponents((prev) =>
+      prev.map((c) => (c.id === 'btn_react' ? { ...c, state: { ...c.state, pressed } } : c))
+    );
+  }, []);
+
+  // Reset reflex transient state when switching projects
+  useEffect(() => {
+    if (activeProjectId !== 'reaction-time-game') {
+      reactionGoStartRef.current = null;
+      reactionHoldUntilRef.current = 0;
+      reactionPhaseRef.current = 'READY';
+      reactionNewBestRef.current = false;
+      setReactionPhase('READY');
+      setReactionIsNewBest(false);
+    }
+  }, [activeProjectId]);
+
+  // Keyboard Space shortcut for Reaction Time Game (ignored when typing in editor/inputs)
+  useEffect(() => {
+    if (activeProjectId !== 'reaction-time-game') return;
+
+    const isEditableTarget = (el: EventTarget | null): boolean => {
+      if (!(el instanceof HTMLElement)) return false;
+      const tag = el.tagName.toLowerCase();
+      return tag === 'input' || tag === 'textarea' || tag === 'select' || el.isContentEditable;
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || e.repeat) return;
+      if (isEditableTarget(e.target) || isEditableTarget(document.activeElement)) return;
+      e.preventDefault();
+      handleReactionButtonPress(true);
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code !== 'Space') return;
+      if (isEditableTarget(e.target) || isEditableTarget(document.activeElement)) return;
+      handleReactionButtonPress(false);
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [activeProjectId, handleReactionButtonPress]);
+
   // ─── Real-Time Electrical Solver Loop (30 Hz) ─────────────────────────────
   useEffect(() => {
     const interval = window.setInterval(() => {
@@ -1146,6 +1355,48 @@ export default function App() {
       getDhtRef.current = result.getDhtReading;
       workbenchRef.current?.updatePinStates(pinStatesRef.current);
       if (stageModeRef.current && workbenchRef.current) {
+        if (activeProjectIdRef.current === 'reaction-time-game') {
+          const now = performance.now();
+          const running = isRunningRef.current;
+          const waitLed = result.componentStates['led_wait']?.brightness ?? 0;
+          const goLed = result.componentStates['led_go']?.brightness ?? 0;
+
+          let nextPhase = reactionPhaseRef.current;
+          if (!running) {
+            reactionGoStartRef.current = null;
+            if (nextPhase !== 'READY' && now >= reactionHoldUntilRef.current) {
+              nextPhase = 'READY';
+            }
+          } else if (goLed > 0.2) {
+            if (reactionGoStartRef.current === null) {
+              reactionGoStartRef.current = now;
+            }
+            if (nextPhase !== 'GO' && now >= reactionHoldUntilRef.current) {
+              nextPhase = 'GO';
+            }
+          } else if (waitLed > 0.2) {
+            reactionGoStartRef.current = null;
+            if (nextPhase !== 'WAIT' && now >= reactionHoldUntilRef.current) {
+              nextPhase = 'WAIT';
+            }
+          }
+
+          if (nextPhase !== reactionPhaseRef.current) {
+            reactionPhaseRef.current = nextPhase;
+            setReactionPhase(nextPhase);
+            if (nextPhase !== 'RESULT') {
+              reactionNewBestRef.current = false;
+              setReactionIsNewBest(false);
+            }
+          }
+
+          workbenchRef.current.setReactionGameState({
+            phase: reactionPhaseRef.current,
+            lastMs: reactionLastRef.current,
+            bestMs: reactionBestRef.current,
+            isNewBest: reactionNewBestRef.current,
+          });
+        }
         setStageTelemetry(workbenchRef.current.getStageTelemetry());
       }
       if (roverArenaModeRef.current && workbenchRef.current) {
@@ -1155,6 +1406,8 @@ export default function App() {
           result.roverWheelSpeeds.right
         );
         setRoverTelemetry(workbenchRef.current.getRoverTelemetry());
+      } else if (stageModeRef.current && activeProjectIdRef.current === 'ultrasonic-radar-scanner' && workbenchRef.current) {
+        getUltrasonicRef.current = () => workbenchRef.current?.getRadarUltrasonicCm() ?? 120;
       } else {
         getUltrasonicRef.current = result.getUltrasonicDistance;
       }
@@ -1414,7 +1667,7 @@ export default function App() {
   };
 
   // ─── Project Selection & Challenge Mode ───────────────────────────────────
-  const handleSelectProject = (projectId: string, asChallenge: boolean) => {
+  const applySelectProject = useCallback((projectId: string, asChallenge: boolean) => {
     NativeBridge.hapticLight();
     stopSimulation();
     const targetProject = findProjectById(projectId);
@@ -1479,6 +1732,23 @@ export default function App() {
       setRoverArenaMode(Boolean(data.project.launchRoverArena));
       pushAlert('success', `Loaded: ${data.project.title}`, data.project.description, 4500);
     }
+  }, [pushAlert, stopSimulation]);
+
+  const handleSelectProject = (projectId: string, asChallenge: boolean) => {
+    const targetProject = findProjectById(projectId);
+    if (!monetizationService.isProjectUnlocked(targetProject.id, targetProject.difficulty)) {
+      NativeBridge.hapticLight();
+      setRewardGate({
+        kind: 'project',
+        projectId: targetProject.id,
+        title: `Unlock "${targetProject.title}"`,
+        subtitle: `${targetProject.difficulty} mission — watch a short ad to unlock for this session, or upgrade to PRO to unlock all 9+ projects permanently.`,
+        onUnlocked: () => applySelectProject(projectId, asChallenge),
+      });
+      setProModalOpen(true);
+      return;
+    }
+    applySelectProject(projectId, asChallenge);
   };
 
   const handleVerifyChallenge = () => {
@@ -1537,7 +1807,7 @@ export default function App() {
     setChallengeCompleteModal({ title: activeProject.title, stars });
   };
 
-  const handleAutoWireNext = useCallback(() => {
+  const executeAutoWireNext = useCallback(() => {
     if (missingProjectWires.length === 0) return;
     const next = missingProjectWires[0];
     const newWire: JumperWire = {
@@ -1552,11 +1822,25 @@ export default function App() {
     if (missingProjectWires.length === 1) {
       awardXp(25, 'ALL WIRES CONNECTED!');
     }
-  }, [missingProjectWires, awardXp]);
+  }, [missingProjectWires, awardXp, wires.length]);
 
-  const handleShowHint = () => {
-    if (!challengeMode || hintLevel >= 3) return;
-    const nextLevel = (hintLevel + 1) as 1 | 2 | 3;
+  const handleAutoWireNext = useCallback(() => {
+    if (missingProjectWires.length === 0) return;
+    if (!monetizationService.hasHint3Access(activeProject.id)) {
+      setRewardGate({
+        kind: 'hint3',
+        projectId: activeProject.id,
+        title: 'Unlock Auto-Wire & C++ Hint',
+        subtitle: 'Watch a short ad to unlock Auto-Wire & Hint 3 for this mission, or go PRO for unlimited access.',
+        onUnlocked: () => executeAutoWireNext(),
+      });
+      setProModalOpen(true);
+      return;
+    }
+    executeAutoWireNext();
+  }, [missingProjectWires.length, activeProject.id, executeAutoWireNext]);
+
+  const applyHintLevel = (nextLevel: 1 | 2 | 3) => {
     setHintLevel(nextLevel);
     audioSynth.playButtonClick(true);
 
@@ -1599,6 +1883,23 @@ export default function App() {
         5500
       );
     }
+  };
+
+  const handleShowHint = () => {
+    if (!challengeMode || hintLevel >= 3) return;
+    const nextLevel = (hintLevel + 1) as 1 | 2 | 3;
+    if (nextLevel === 3 && !monetizationService.hasHint3Access(activeProject.id)) {
+      setRewardGate({
+        kind: 'hint3',
+        projectId: activeProject.id,
+        title: 'Unlock Hint 3: Full C++ Skeleton',
+        subtitle: 'Hints 1 & 2 are free! Watch a short ad to unlock the C++ skeleton for this mission, or go PRO.',
+        onUnlocked: () => applyHintLevel(3),
+      });
+      setProModalOpen(true);
+      return;
+    }
+    applyHintLevel(nextLevel);
   };
 
   // ─── Component & Wire Actions ─────────────────────────────────────────────
@@ -1742,6 +2043,15 @@ export default function App() {
 
   const handleShareCircuit = async () => {
     const snapshotDataUrl = workbenchRef.current?.captureSnapshotDataUrl() ?? '';
+    let highlightMetric: string | undefined;
+    if (activeProject.id === 'reaction-time-game') {
+      const score = reactionLastMs ?? reactionBestMs;
+      if (score !== null) {
+        const tier =
+          score < 180 ? 'GODLIKE REFLEX' : score < 250 ? 'PRO REFLEX' : score < 350 ? 'FAST REFLEX' : 'REFLEX RUN';
+        highlightMetric = `${score} ms · ${tier}`;
+      }
+    }
     try {
       const cardDataUrl = await generateShareCardPng({
         snapshotDataUrl,
@@ -1751,6 +2061,7 @@ export default function App() {
         partsCount: components.length,
         wiresCount: wires.length,
         code,
+        highlightMetric,
       });
       setShareCardUrl(cardDataUrl);
       audioSynth.playSuccessChime();
@@ -1773,6 +2084,7 @@ export default function App() {
     document.body.removeChild(link);
     audioSynth.playSuccessChime();
     pushAlert('success', 'PNG Downloaded!', 'Your 1200×675 ArduinoLab 3D snapshot card was saved.');
+    monetizationService.showInterstitialIfReady().catch(() => {});
   };
 
   const handleShareOrCopyCard = async () => {
@@ -1967,6 +2279,19 @@ export default function App() {
         xrayMode={xrayMode}
         onToggleXrayMode={() => {
           NativeBridge.hapticLight();
+          if (!xrayMode && !monetizationService.hasProToolsAccess()) {
+            setRewardGate({
+              kind: 'pro-tools',
+              title: 'Unlock X-Ray Breadboard Mode',
+              subtitle: 'Watch a short ad for a 30-minute Pro Tools trial, or upgrade to PRO forever.',
+              onUnlocked: () => {
+                audioSynth.playButtonClick(true);
+                setXrayMode(true);
+              },
+            });
+            setProModalOpen(true);
+            return;
+          }
           audioSynth.playButtonClick(true);
           setXrayMode((v) => !v);
         }}
@@ -2074,6 +2399,20 @@ export default function App() {
         onToggleProbeMode={() => {
           NativeBridge.hapticLight();
           const next = !probeMode;
+          if (next && !monetizationService.hasProToolsAccess()) {
+            setRewardGate({
+              kind: 'pro-tools',
+              title: 'Unlock Virtual Multimeter & Oscilloscope',
+              subtitle: 'Watch a short ad for a 30-minute Pro Tools trial, or upgrade to PRO forever.',
+              onUnlocked: () => {
+                setProbeMode(true);
+                setPendingPin(null);
+                pushAlert('info', 'Probe / Meter Mode Active', 'Tap any two pins to attach Red (+) and Black (−) multimeter probes.', 3200);
+              },
+            });
+            setProModalOpen(true);
+            return;
+          }
           setProbeMode(next);
           if (next) {
             setPendingPin(null);
@@ -2130,6 +2469,26 @@ export default function App() {
           setStageMode((v) => !v);
         }}
         stageTelemetry={stageTelemetry}
+        solarAutoSweep={solarAutoSweep}
+        onToggleSolarAutoSweep={() => {
+          NativeBridge.hapticLight();
+          setSolarAutoSweep((v) => !v);
+        }}
+        onUpdateSolarSunAngle={(angleDeg) => {
+          setSolarAutoSweep(false);
+          workbenchRef.current?.setSolarSunAngle(angleDeg);
+        }}
+        onReactionSmash={handleReactionButtonPress}
+        onShareScore={handleShareCircuit}
+        reactionBestMs={reactionBestMs}
+        reactionLastMs={reactionLastMs}
+        reactionPhase={reactionPhase}
+        reactionIsNewBest={reactionIsNewBest}
+        isPro={monetization.isPro}
+        onOpenProModal={() => {
+          setRewardGate(null);
+          setProModalOpen(true);
+        }}
       />
 
       <ProjectHubModal
@@ -2144,6 +2503,22 @@ export default function App() {
         xpTotal={xpTotal}
         rank={engineerRank}
         onSelectProject={handleSelectProject}
+        isPro={monetization.isPro}
+        isProjectUnlocked={(pid, diff) => monetizationService.isProjectUnlocked(pid, diff)}
+        onOpenProModal={() => {
+          setRewardGate(null);
+          setProModalOpen(true);
+        }}
+      />
+
+      <ProUpgradeModal
+        open={proModalOpen}
+        onClose={() => {
+          setProModalOpen(false);
+          setRewardGate(null);
+        }}
+        monetization={monetization}
+        gateContext={rewardGate}
       />
 
       <RankBadgesModal

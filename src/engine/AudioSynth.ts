@@ -337,6 +337,30 @@ export class AudioSynth {
     osc.stop(now + 0.2);
   }
 
+  /** Low arcade foul buzzer tone for false starts / errors */
+  public playErrorBuzz(): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(190, now);
+    osc.frequency.linearRampToValueAtTime(135, now + 0.24);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.28, now + 0.012);
+    gain.gain.setValueAtTime(0.28, now + 0.18);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.28);
+  }
+
   /** Celebration chime for completing a Robotics Challenge */
   public playSuccessChime(): void {
     const ctx = this.ensureContext();

@@ -22,6 +22,7 @@ import {
   Code2,
   Copy,
   Cpu,
+  Crown,
   Crosshair,
   Download,
   Flame,
@@ -80,7 +81,7 @@ import {
   QuizScoreRecord,
 } from '../data/GamificationData';
 import { DebugState, ExecutionSpeed } from '../engine/ArduinoInterpreter';
-import { StageTelemetry } from '../three/ProjectStage3D';
+import { ReactionPhase, StageTelemetry } from '../three/ProjectStage3D';
 import { RoverTelemetry } from '../three/RoverArena3D';
 
 export const COMPONENT_CATALOG: {
@@ -234,6 +235,19 @@ interface WorkbenchHUDProps {
   stageMode: boolean;
   onToggleStageMode: () => void;
   stageTelemetry: StageTelemetry;
+  solarAutoSweep?: boolean;
+  onToggleSolarAutoSweep?: () => void;
+  onUpdateSolarSunAngle?: (angleDeg: number) => void;
+  onReactionSmash?: (pressed: boolean) => void;
+  onShareScore?: () => void;
+  reactionBestMs?: number | null;
+  reactionLastMs?: number | null;
+  reactionPhase?: ReactionPhase;
+  reactionIsNewBest?: boolean;
+
+  // Monetization / PRO
+  isPro?: boolean;
+  onOpenProModal?: () => void;
 }
 
 function formatTimer(sec: number): string {
@@ -350,6 +364,17 @@ export const WorkbenchHUD: React.FC<WorkbenchHUDProps> = (props) => {
     stageMode,
     onToggleStageMode,
     stageTelemetry,
+    solarAutoSweep = false,
+    onToggleSolarAutoSweep,
+    onUpdateSolarSunAngle,
+    onReactionSmash,
+    onShareScore,
+    reactionBestMs = null,
+    reactionLastMs = null,
+    reactionPhase = 'READY',
+    reactionIsNewBest = false,
+    isPro = false,
+    onOpenProModal,
   } = props;
 
   const pinList = Object.values(pinStates);
@@ -429,8 +454,19 @@ export const WorkbenchHUD: React.FC<WorkbenchHUDProps> = (props) => {
             )}
           </div>
 
-          {/* Right: Prominent 3D RUN/STOP + Sound + More */}
+          {/* Right: Prominent 3D RUN/STOP + PRO + Sound + More */}
           <div className="flex items-center gap-1.5 shrink-0">
+            {onOpenProModal && !isPro && (
+              <button
+                onClick={onOpenProModal}
+                data-testid="hud-pro-btn"
+                className="btn-3d px-2 py-1.5 rounded-xl font-display text-[10px] font-extrabold tracking-wider flex items-center gap-1 bg-gradient-to-r from-amber-500/25 to-orange-500/25 border border-amber-400/60 text-amber-200 hover:brightness-110"
+                title="Upgrade to ArduinoLab 3D PRO (Unlock All Projects & Remove Ads)"
+              >
+                <Crown className="w-3 h-3 text-amber-300 shrink-0" />
+                <span>PRO</span>
+              </button>
+            )}
             <button
               data-tour="run-btn"
               onClick={onToggleRun}
@@ -823,6 +859,228 @@ export const WorkbenchHUD: React.FC<WorkbenchHUDProps> = (props) => {
               </div>
             )}
 
+            {activeProject.id === 'solar-tracker-bot' && (() => {
+              const st = stageTelemetry.solarTracker;
+              const sunAngle = st?.sunAngle ?? 115;
+              const panelAngle = st?.panelAngle ?? 90;
+              const efficiency = st?.efficiency ?? 0;
+              const watts = st?.watts ?? 0;
+              const volts = st?.volts ?? 0;
+              const barColor =
+                efficiency >= 82
+                  ? 'bg-emerald-400'
+                  : efficiency >= 52
+                    ? 'bg-amber-400'
+                    : 'bg-rose-400';
+
+              return (
+                <div className="space-y-1.5 pt-0.5">
+                  <div className="grid grid-cols-2 gap-1.5 font-mono-code text-[10px]">
+                    <div className="rounded-lg px-2 py-1 bg-slate-900/80 border border-amber-500/30 text-amber-200">
+                      <div className="text-[8px] text-slate-400 uppercase">Sun Angle</div>
+                      <div className="font-bold">{sunAngle}°</div>
+                    </div>
+                    <div className="rounded-lg px-2 py-1 bg-slate-900/80 border border-cyan-500/30 text-cyan-200">
+                      <div className="text-[8px] text-slate-400 uppercase">Panel Angle</div>
+                      <div className="font-bold">{panelAngle}°</div>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[9px] font-mono-code">
+                      <span className="text-slate-400 uppercase">Tracking Efficiency</span>
+                      <span className={efficiency >= 82 ? 'text-emerald-300 font-bold' : efficiency >= 52 ? 'text-amber-300 font-bold' : 'text-rose-300 font-bold'}>
+                        {efficiency}% · {watts.toFixed(1)}W / {volts.toFixed(1)}V
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-150 ${barColor}`}
+                        style={{ width: `${Math.max(0, Math.min(100, efficiency))}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-0.5">
+                    <div className="flex items-center justify-between text-[9px] text-slate-400">
+                      <span>East (165°)</span>
+                      <span>Drag Sun Orb</span>
+                      <span>West (15°)</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={15}
+                      max={165}
+                      value={sunAngle}
+                      onChange={(e) => onUpdateSolarSunAngle?.(Number(e.target.value))}
+                      className="w-full accent-amber-400"
+                      style={{ direction: 'rtl' }}
+                    />
+                  </div>
+
+                  <div className="flex gap-1">
+                    <button
+                      onClick={() => onToggleSolarAutoSweep?.()}
+                      className={`flex-1 px-2 py-1 rounded-lg border text-[10px] font-bold transition-colors ${
+                        solarAutoSweep
+                          ? 'bg-amber-500/25 border-amber-400/60 text-amber-200'
+                          : 'bg-slate-800/90 hover:bg-slate-700 border-slate-600/80 text-slate-200'
+                      }`}
+                    >
+                      {solarAutoSweep ? 'Stop Sweep' : 'Auto Sweep Sun'}
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {activeProject.id === 'ultrasonic-radar-scanner' && (() => {
+              const rs = stageTelemetry.radarScanner;
+              const angleDeg = rs?.angleDeg ?? 90;
+              const distCm = rs?.distanceCm ?? 120;
+              const status = rs?.status ?? 'CLEAR';
+              const blips = rs?.blips ?? [];
+              const targets = rs?.targets ?? [];
+              const maxCm = 60;
+              const cx = 110;
+              const cy = 108;
+              const maxR = 92;
+
+              const sweepRad = (angleDeg * Math.PI) / 180;
+              const sx = cx + Math.cos(sweepRad) * maxR;
+              const sy = cy - Math.sin(sweepRad) * maxR;
+
+              const beamHalf = (9 * Math.PI) / 180;
+              const bx1 = cx + Math.cos(sweepRad - beamHalf) * maxR;
+              const by1 = cy - Math.sin(sweepRad - beamHalf) * maxR;
+              const bx2 = cx + Math.cos(sweepRad + beamHalf) * maxR;
+              const by2 = cy - Math.sin(sweepRad + beamHalf) * maxR;
+
+              const sweepColor = status === 'ALERT' ? '#ef4444' : status === 'LOCKED' ? '#f59e0b' : '#10b981';
+              const statusPill =
+                status === 'ALERT'
+                  ? 'bg-rose-500/20 border-rose-400/60 text-rose-300'
+                  : status === 'LOCKED'
+                    ? 'bg-amber-500/20 border-amber-400/60 text-amber-200'
+                    : 'bg-emerald-500/15 border-emerald-400/50 text-emerald-300';
+
+              const nearestCm = targets.length > 0 ? Math.min(...targets.map((t) => t.distanceCm)) : distCm;
+
+              return (
+                <div className="space-y-1.5 pt-0.5">
+                  <div className="rounded-xl bg-[#03110d]/95 border border-emerald-500/40 p-1.5 shadow-inner">
+                    <svg
+                      viewBox="0 0 220 120"
+                      className="w-full h-auto block select-none"
+                      aria-label="Live Ultrasonic Radar Scope"
+                    >
+                      <defs>
+                        <radialGradient id="radarPhosphor" cx="50%" cy="90%" r="85%">
+                          <stop offset="0%" stopColor="#10b981" stopOpacity="0.22" />
+                          <stop offset="100%" stopColor="#03110d" stopOpacity="0" />
+                        </radialGradient>
+                      </defs>
+                      <path
+                        d={`M ${cx - maxR} ${cy} A ${maxR} ${maxR} 0 0 1 ${cx + maxR} ${cy} Z`}
+                        fill="url(#radarPhosphor)"
+                      />
+                      {[15, 30, 45, 60].map((cm) => {
+                        const r = (cm / maxCm) * maxR;
+                        return (
+                          <g key={cm}>
+                            <path
+                              d={`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`}
+                              fill="none"
+                              stroke={cm === 60 ? '#34d399' : '#10b981'}
+                              strokeOpacity={cm === 60 ? 0.85 : 0.35}
+                              strokeWidth={cm === 60 ? 1.4 : 0.9}
+                              strokeDasharray={cm === 15 ? '3 3' : undefined}
+                            />
+                            <text
+                              x={cx + 2}
+                              y={cy - r + 9}
+                              fill="#6ee7b7"
+                              fontSize="6.5"
+                              fontFamily="monospace"
+                              opacity="0.85"
+                            >
+                              {cm}
+                            </text>
+                          </g>
+                        );
+                      })}
+                      {[15, 45, 90, 135, 165].map((deg) => {
+                        const rad = (deg * Math.PI) / 180;
+                        const x2 = cx + Math.cos(rad) * maxR;
+                        const y2 = cy - Math.sin(rad) * maxR;
+                        return (
+                          <line
+                            key={deg}
+                            x1={cx}
+                            y1={cy}
+                            x2={x2}
+                            y2={y2}
+                            stroke="#10b981"
+                            strokeOpacity={deg === 90 ? 0.45 : 0.22}
+                            strokeWidth="0.8"
+                          />
+                        );
+                      })}
+                      <line x1={cx - maxR} y1={cy} x2={cx + maxR} y2={cy} stroke="#34d399" strokeWidth="1.2" strokeOpacity="0.8" />
+
+                      {/* Translucent sweep beam wedge */}
+                      <path
+                        d={`M ${cx} ${cy} L ${bx1} ${by1} A ${maxR} ${maxR} 0 0 0 ${bx2} ${by2} Z`}
+                        fill={sweepColor}
+                        fillOpacity="0.22"
+                      />
+                      <line x1={cx} y1={cy} x2={sx} y2={sy} stroke={sweepColor} strokeWidth="1.8" strokeLinecap="round" />
+
+                      {/* Persistent fading radar blips */}
+                      {blips.map((b, idx) => {
+                        const br = Math.min(maxR, (b.distanceCm / maxCm) * maxR);
+                        const brad = (b.angleDeg * Math.PI) / 180;
+                        const px = cx + Math.cos(brad) * br;
+                        const py = cy - Math.sin(brad) * br;
+                        const op = Math.max(0.12, 1 - b.age / 2.6);
+                        return (
+                          <circle
+                            key={`${b.angleDeg}-${idx}`}
+                            cx={px}
+                            cy={py}
+                            r={b.alert ? 3.8 : 2.9}
+                            fill={b.alert ? '#ef4444' : '#34d399'}
+                            fillOpacity={op}
+                          />
+                        );
+                      })}
+
+                      {/* Turret origin dot */}
+                      <circle cx={cx} cy={cy} r="3.2" fill="#34d399" />
+                    </svg>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-1 font-mono-code text-[9px]">
+                    <div className="rounded-lg px-1.5 py-1 bg-slate-900/85 border border-emerald-500/30 text-emerald-200">
+                      <div className="text-[7px] text-slate-400 uppercase">Angle</div>
+                      <div className="font-bold">{angleDeg}°</div>
+                    </div>
+                    <div className="rounded-lg px-1.5 py-1 bg-slate-900/85 border border-cyan-500/30 text-cyan-200">
+                      <div className="text-[7px] text-slate-400 uppercase">Nearest</div>
+                      <div className="font-bold">{nearestCm <= 60 ? `${nearestCm}cm` : '--'}</div>
+                    </div>
+                    <div className={`rounded-lg px-1.5 py-1 border flex flex-col justify-center ${statusPill}`}>
+                      <div className="text-[7px] opacity-75 uppercase">Status</div>
+                      <div className="font-bold truncate">{status === 'ALERT' ? 'PROX!' : status}</div>
+                    </div>
+                  </div>
+                  <p className="text-[9px] text-slate-400 leading-tight">
+                    Drag the 3D target pillars inside the semicircle to test live sonar echoes.
+                  </p>
+                </div>
+              );
+            })()}
+
             {activeProject.id === 'smart-weather-station' && (
               <div className="space-y-1">
                 <div className="flex justify-between text-[10px] text-slate-300">
@@ -857,6 +1115,106 @@ export const WorkbenchHUD: React.FC<WorkbenchHUDProps> = (props) => {
                   : 'Tap the 3D keys/button directly to play & interact!'}
               </p>
             )}
+
+            {activeProject.id === 'reaction-time-game' && (() => {
+              const phasePill =
+                reactionPhase === 'GO'
+                  ? 'bg-emerald-500/25 border-emerald-400/80 text-emerald-200 animate-pulse'
+                  : reactionPhase === 'WAIT'
+                    ? 'bg-rose-500/20 border-rose-400/60 text-rose-200'
+                    : reactionPhase === 'FOUL'
+                      ? 'bg-red-600/30 border-red-400/80 text-red-200'
+                      : reactionPhase === 'RESULT'
+                        ? reactionIsNewBest
+                          ? 'bg-cyan-500/25 border-cyan-300/80 text-cyan-200'
+                          : 'bg-emerald-500/15 border-emerald-400/50 text-emerald-200'
+                        : 'bg-slate-800/90 border-slate-600/70 text-slate-300';
+
+              const phaseLabel =
+                reactionPhase === 'WAIT'
+                  ? 'WAIT...'
+                  : reactionPhase === 'GO'
+                    ? 'GO!'
+                    : reactionPhase === 'FOUL'
+                      ? 'FOUL!'
+                      : reactionPhase === 'RESULT'
+                        ? reactionIsNewBest
+                          ? 'NEW BEST!'
+                          : 'NICE!'
+                        : 'READY';
+
+              const scoreRef = reactionLastMs;
+              const tier =
+                scoreRef === null
+                  ? null
+                  : scoreRef < 180
+                    ? 'GODLIKE'
+                    : scoreRef < 250
+                      ? 'PRO'
+                      : scoreRef < 350
+                        ? 'FAST'
+                        : 'KEEP TRYING';
+
+              return (
+                <div className="space-y-2 pt-1" data-testid="reaction-hud-card">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={`px-2 py-0.5 rounded-full border text-[10px] font-extrabold tracking-wider uppercase ${phasePill}`}>
+                      {phaseLabel}
+                    </span>
+                    {tier && (
+                      <span className="text-[10px] font-mono-code font-bold text-amber-300">
+                        {tier}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5 font-mono-code">
+                    <div className="rounded-lg bg-slate-950/75 border border-slate-700/70 px-2.5 py-1.5">
+                      <div className="text-[9px] text-slate-400 uppercase tracking-wider">Last Time</div>
+                      <div className={`text-sm font-black ${reactionPhase === 'RESULT' && reactionIsNewBest ? 'text-cyan-300' : 'text-emerald-300'}`} data-testid="reaction-last-ms">
+                        {reactionLastMs !== null ? `${reactionLastMs} ms` : '-- ms'}
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-slate-950/75 border border-slate-700/70 px-2.5 py-1.5">
+                      <div className="text-[9px] text-slate-400 uppercase tracking-wider">Best</div>
+                      <div className="text-sm font-black text-sky-300" data-testid="reaction-best-ms">
+                        {reactionBestMs !== null ? `${reactionBestMs} ms` : '-- ms'}
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onPointerDown={() => onReactionSmash?.(true)}
+                    onPointerUp={() => onReactionSmash?.(false)}
+                    onPointerLeave={() => onReactionSmash?.(false)}
+                    onPointerCancel={() => onReactionSmash?.(false)}
+                    className={`w-full py-2.5 rounded-xl font-black text-xs tracking-wider uppercase border transition-all active:scale-95 select-none shadow-lg ${
+                      reactionPhase === 'GO'
+                        ? 'bg-emerald-500 hover:bg-emerald-400 border-emerald-200 text-slate-950 shadow-emerald-500/40'
+                        : reactionPhase === 'WAIT'
+                          ? 'bg-rose-950/80 border-rose-500/60 text-rose-200'
+                          : 'bg-cyan-600 hover:bg-cyan-500 border-cyan-300/70 text-white shadow-cyan-500/25'
+                    }`}
+                    data-testid="reaction-smash-btn"
+                  >
+                    {reactionPhase === 'GO' ? '⚡ SMASH NOW!' : 'SMASH! (Space)'}
+                  </button>
+
+                  {onShareScore && (
+                    <button
+                      type="button"
+                      onClick={onShareScore}
+                      className="w-full py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-600/80 text-cyan-200 text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors"
+                      data-testid="reaction-share-btn"
+                    >
+                      <Share2 className="w-3.5 h-3.5" />
+                      Share Score
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         )}
         {roverArenaMode && (

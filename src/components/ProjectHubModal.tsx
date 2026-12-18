@@ -16,8 +16,10 @@ import {
   Boxes,
   CloudSun,
   Compass,
+  Crown,
   Gauge,
   Hash,
+  Lock,
   Music,
   Play,
   Radar,
@@ -72,6 +74,9 @@ interface ProjectHubModalProps {
   xpTotal: number;
   rank: EngineerRankInfo;
   onSelectProject: (projectId: string, asChallenge: boolean) => void;
+  isPro?: boolean;
+  isProjectUnlocked?: (projectId: string, difficulty: string) => boolean;
+  onOpenProModal?: () => void;
 }
 
 const COMPONENT_CHIP_LABEL: Record<ComponentType, string> = {
@@ -161,6 +166,9 @@ export const ProjectHubModal: React.FC<ProjectHubModalProps> = ({
   xpTotal,
   rank,
   onSelectProject,
+  isPro = false,
+  isProjectUnlocked,
+  onOpenProModal,
 }) => {
   const [filter, setFilter] = useState<DifficultyFilter>('All');
 
@@ -260,17 +268,37 @@ export const ProjectHubModal: React.FC<ProjectHubModalProps> = ({
               </div>
             </div>
 
-            <button
-              onClick={() => {
-                audioSynth.playButtonClick(false);
-                onClose();
-              }}
-              className="btn-3d btn-3d-slate p-1.5 rounded-xl shrink-0"
-              aria-label="Close Mission Hub"
-              data-testid="close-project-hub-btn"
-            >
-              <X className="w-4 h-4 text-slate-200" />
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {onOpenProModal && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    audioSynth.playButtonClick(true);
+                    NativeBridge.hapticLight();
+                    onOpenProModal();
+                  }}
+                  className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1 border transition ${
+                    isPro
+                      ? 'bg-emerald-500/20 border-emerald-400/45 text-emerald-200'
+                      : 'bg-gradient-to-r from-amber-500/25 to-orange-500/20 border-amber-400/55 text-amber-200 hover:brightness-110'
+                  }`}
+                >
+                  <Crown className="w-3.5 h-3.5 text-amber-300" />
+                  <span>{isPro ? 'PRO' : 'Go PRO'}</span>
+                </button>
+              )}
+              <button
+                onClick={() => {
+                  audioSynth.playButtonClick(false);
+                  onClose();
+                }}
+                className="btn-3d btn-3d-slate p-1.5 rounded-xl shrink-0"
+                aria-label="Close Mission Hub"
+                data-testid="close-project-hub-btn"
+              >
+                <X className="w-4 h-4 text-slate-200" />
+              </button>
+            </div>
           </div>
 
           {/* Compact Gamification Bar */}
@@ -391,6 +419,9 @@ export const ProjectHubModal: React.FC<ProjectHubModalProps> = ({
           <div className="grid grid-cols-1 @[580px]:grid-cols-2 gap-3">
             {indexedProjects.map(({ project, levelNumber }) => {
               const isActive = activeProjectId === project.id;
+              const unlocked = isProjectUnlocked
+                ? isProjectUnlocked(project.id, project.difficulty)
+                : true;
               const earnedStars = projectStars[project.id] ?? (completedChallenges.has(project.id) ? 3 : 0);
               const { Icon, accent } = getProjectIcon(project.id);
               const hardwareChips = getHardwareChips(project);
@@ -430,6 +461,11 @@ export const ProjectHubModal: React.FC<ProjectHubModalProps> = ({
                             {isActive && (
                               <span className="px-1.5 py-0.5 rounded-md bg-cyan-500/25 border border-cyan-400/55 text-cyan-200 font-mono-code text-[9px] font-extrabold uppercase">
                                 {challengeMode ? 'ACTIVE · CHALLENGE' : 'ACTIVE'}
+                              </span>
+                            )}
+                            {!unlocked && (
+                              <span className="px-1.5 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/50 text-amber-200 font-mono-code text-[9px] font-bold uppercase inline-flex items-center gap-0.5">
+                                <Lock className="w-2.5 h-2.5" /> PRO / Ad
                               </span>
                             )}
                           </div>

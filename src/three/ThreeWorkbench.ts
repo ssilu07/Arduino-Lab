@@ -20,7 +20,7 @@ import { getBreadboardStripHint, getConnectedNet } from '../engine/CircuitGraph'
 import { ArduinoBoardRig, createArduinoBoardMesh, PinAnchor } from './ArduinoBoardMesh';
 import { BreadboardRig, createBreadboardMesh } from './BreadboardMesh';
 import { Component3DRig, createComponent3D } from './Components3D';
-import { ProjectStage3D, StageTelemetry } from './ProjectStage3D';
+import { ProjectStage3D, ReactionPhase, StageTelemetry } from './ProjectStage3D';
 import { RoverArena3D, RoverTelemetry } from './RoverArena3D';
 import { WireManager } from './WireManager';
 
@@ -68,7 +68,8 @@ export class ThreeWorkbench {
   };
   private currentComponents: CircuitComponent[] = [];
   private currentPinStates: Record<ArduinoPinId, PinElectricalState> | null = null;
-  private stageDraggingType: 'car' | 'sun' | 'knob' | null = null;
+  private stageDraggingType: 'car' | 'sun' | 'solar-sun' | 'knob' | 'radar-target' | null = null;
+  private draggingRadarTargetIdx: number | null = null;
   private stageDragStartX = 0;
   private stageDragStartVal = 0;
   private stageActiveButtonId: string | null = null;
@@ -718,6 +719,38 @@ export class ThreeWorkbench {
 
   public getStageTelemetry(): StageTelemetry {
     return this.stageTelemetry;
+  }
+
+  public setReactionGameState(state: {
+    phase: ReactionPhase;
+    lastMs: number | null;
+    bestMs: number | null;
+    isNewBest: boolean;
+  }): void {
+    this.projectStage.setReactionGameState(state);
+  }
+
+  public getRadarUltrasonicCm(): number {
+    const servoAngle =
+      this.latestStates['servo_radar']?.servoAngle ??
+      this.currentPinStates?.D9?.activeServoAngle ??
+      90;
+    return this.projectStage.getRadarDistanceCm(servoAngle);
+  }
+
+  public setSolarSunAngle(angleDeg: number): void {
+    const clamped = Math.max(15, Math.min(165, Math.round(angleDeg)));
+    this.projectStage.setSolarSunAngle(clamped);
+    const leftLight = Math.max(
+      0,
+      Math.min(1023, Math.round(180 + 820 * Math.max(0, Math.cos(((clamped - 140) * Math.PI) / 180))))
+    );
+    const rightLight = Math.max(
+      0,
+      Math.min(1023, Math.round(180 + 820 * Math.max(0, Math.cos(((clamped - 40) * Math.PI) / 180))))
+    );
+    this.callbacks.onLightLevelChange('ldr_left', leftLight);
+    this.callbacks.onLightLevelChange('ldr_right', rightLight);
   }
 
   public updatePinStates(pinStates: Record<ArduinoPinId, PinElectricalState>): void {
@@ -1374,6 +1407,13 @@ export class ThreeWorkbench {
       return;
     }
 
+    if (ud.interactType === 'stage-reaction-btn' || ud.stageClick === 'reaction-button') {
+      this.stageActiveButtonId = 'btn_react';
+      this.controls.enabled = false;
+      this.callbacks.onButtonPressChange('btn_react', true);
+      return;
+    }
+
     if (ud.interactType === 'stage-car') {
       this.stageDraggingType = 'car';
       this.stageDragStartX = e.clientY;
@@ -1388,6 +1428,23 @@ export class ThreeWorkbench {
       this.stageDragStartX = e.clientY;
       this.stageDragStartVal = this.latestStates['ldr_st']?.lightLevel ?? 512;
       this.controls.enabled = false;
+      return;
+    }
+
+    if (ud.interactType === 'stage-solar-sun' || ud.stageDrag === 'solar-sun') {
+      this.stageDraggingType = 'solar-sun';
+      this.stageDragStartX = e.clientX;
+      this.stageDragStartVal = this.projectStage.getSolarSunAngle();
+      this.controls.enabled = false;
+      this.renderer.domElement.style.cursor = 'ew-resize';
+      return;
+    }
+
+    if (ud.interactType === 'stage-radar-target' || ud.stageDrag === 'radar-target') {
+      this.stageDraggingType = 'radar-target';
+      this.draggingRadarTargetIdx = typeof ud.targetIndex === 'number' ? ud.targetIndex : 0;
+      this.controls.enabled = false;
+      this.renderer.domElement.style.cursor = 'grabbing';
       return;
     }
 
@@ -1476,6 +1533,22 @@ export class ThreeWorkbench {
       const dy = this.stageDragStartX - e.clientY;
       const nextLight = Math.max(0, Math.min(1023, Math.round(this.stageDragStartVal + dy * 4.5)));
       this.callbacks.onLightLevelChange('ldr_st', nextLight);
+      return;
+    }
+    if (this.stageDraggingType === 'solar-sun') {
+      const dx = e.clientX - this.stageDragStartX;
+      const nextAngle = Math.max(15, Math.min(165, Math.round(this.stageDragStartVal - dx * 0.42)));
+      this.setSolarSunAngle(nextAngle);
+      return;
+    }
+    if (this.stageDraggingType === 'radar-target' && this.draggingRadarTargetIdx !== null) {
+      const deckPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -this.projectStage.getRadarDeckY());
+      const hitPt = new THREE.Vector3();
+      if (this.raycaster.ray.intersectPlane(deckPlane, hitPt)) {
+        const distCm = this.projectStage.moveRadarTarget(this.draggingRadarTargetIdx, hitPt.x, hitPt.z);
+        this.latestStates['us_radar'] = { ...(this.latestStates['us_radar'] ?? {}), distanceCm: distCm };
+        this.callbacks.onObstacleDistanceChange('us_radar', distCm);
+      }
       return;
     }
     if (this.stageDraggingType === 'knob') {
@@ -1678,7 +1751,9 @@ export class ThreeWorkbench {
     }
     if (this.stageDraggingType) {
       this.stageDraggingType = null;
+      this.draggingRadarTargetIdx = null;
       this.controls.enabled = true;
+      this.renderer.domElement.style.cursor = 'grab';
       return;
     }
 
@@ -1922,6 +1997,17 @@ export class ThreeWorkbench {
 
     // Update 3D Project Visual Stage Diorama
     if (this.stageMode && this.currentPinStates) {
+      if (this.stageProjectId === 'ultrasonic-radar-scanner') {
+        const servoAngle =
+          this.latestStates['servo_radar']?.servoAngle ??
+          this.currentPinStates.D9?.activeServoAngle ??
+          90;
+        const liveDistCm = this.projectStage.getRadarDistanceCm(servoAngle);
+        this.latestStates['us_radar'] = {
+          ...(this.latestStates['us_radar'] ?? {}),
+          distanceCm: liveDistCm,
+        };
+      }
       this.stageTelemetry = this.projectStage.update(
         this.currentComponents,
         this.latestStates,

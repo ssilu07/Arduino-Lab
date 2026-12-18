@@ -1,5 +1,5 @@
-ArduinoLab 3D v1.0.3 — Latest Update!
-• Realistic 3D Arduino Uno R3, breadboard & 21 interactive robotics components
-• Dual coding engine: Visual Block Coding + Arduino C++ Editor with step-by-step debugger
-• Virtual Multimeter, Live Oscilloscope, Serial Monitor & Autonomous Rover Arena
-• 9 Guided Robotics Projects, Challenge Mode & Android performance improvements
+ArduinoLab 3D v1.0.7 — 3 New Interactive 3D Experiments!
+• Dual-LDR Solar Tracker: Drag the 3D Sun Orb across the sky arc and watch the servo-mounted solar panel track it live
+• Ultrasonic Radar Scanner: Sweeping HC-SR04 turret with real-time 3D radar cone, fading blips & draggable targets
+• Reaction Time Reflex Game: Smash the 3D Arcade Button on GO!, track personal best (ms) & share your score card
+• 12 guided robotics projects, micro-quizzes & stability fixes

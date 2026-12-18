@@ -481,6 +481,87 @@ export const PROJECT_QUIZZES: Record<string, QuizQuestion[]> = {
       explanation: 'Physical metal contacts bounce open and closed for a few milliseconds when pressed; debouncing ensures each tap counts exactly once.',
     },
   ],
+
+  'solar-tracker-bot': [
+    {
+      id: 'stb-q1',
+      question: 'Why does a solar tracker use TWO LDR sensors instead of just one?',
+      options: [
+        'To compare left vs right light intensity and know which direction to turn',
+        'To double the Arduino battery voltage from 5V to 10V',
+        'Because a single LDR cannot work in bright sunlight',
+        'To measure wind speed and humidity alongside light',
+      ],
+      correctIndex: 0,
+      explanation: 'By reading both East (A0) and West (A1) LDRs and computing left - right, the Arduino knows both the direction and magnitude of the sun offset.',
+    },
+    {
+      id: 'stb-q2',
+      question: 'What is the purpose of the deadband check (diff > 35 / diff < -35) in the tracking loop?',
+      options: [
+        'To slow down the Arduino clock speed by 35%',
+        'To prevent the servo from jittering back and forth when light is nearly equal',
+        'To turn off the solar panel completely at noon',
+        'To protect the LDRs from overheating',
+      ],
+      correctIndex: 1,
+      explanation: 'A deadband ignores tiny sensor fluctuations near balance so the servo stays still and stable once the panel points directly at the sun.',
+    },
+  ],
+
+  'ultrasonic-radar-scanner': [
+    {
+      id: 'urs-q1',
+      question: 'Why is the HC-SR04 mounted on a servo motor in a radar scanner?',
+      options: [
+        'A single HC-SR04 only measures straight-ahead distance; sweeping it across angles creates a 2D polar map',
+        'The servo doubles the maximum range of the sound waves from 4m to 8m',
+        'An HC-SR04 cannot power on unless it is constantly rotating',
+        'To convert digital echo pulses into analog audio signals',
+      ],
+      correctIndex: 0,
+      explanation: 'Rotating the ultrasonic sensor lets it sample distances across a 150° arc, turning a 1D rangefinder into a 2D polar radar scanner.',
+    },
+    {
+      id: 'urs-q2',
+      question: 'What two values define each target blip on the radar screen?',
+      options: [
+        'Voltage (V) from pin 5V and resistance (Ω) from the resistor',
+        'Angle θ from the servo and distance r in cm from the ultrasonic sensor',
+        'Temperature (°C) and relative humidity (%)',
+        'Baud rate and PWM frequency',
+      ],
+      correctIndex: 1,
+      explanation: 'Each radar blip uses polar coordinates (r, θ): the servo provides the angle θ (15°–165°) and the HC-SR04 measures the distance r in cm.',
+    },
+  ],
+
+  'reaction-time-game': [
+    {
+      id: 'rtg-q1',
+      question: 'Why is millis() preferred over delay() when measuring human reaction time?',
+      options: [
+        'delay() pauses the Arduino so it cannot detect button presses while waiting; millis() tracks elapsed time non-blockingly',
+        'millis() makes the green LED shine brighter than delay()',
+        'delay() can only count seconds, not milliseconds',
+        'millis() automatically connects the LCD1602 over Wi-Fi',
+      ],
+      correctIndex: 0,
+      explanation: 'delay() freezes the CPU while waiting, whereas millis() returns elapsed milliseconds continuously so the sketch can check the button right away.',
+    },
+    {
+      id: 'rtg-q2',
+      question: 'What does INPUT_PULLUP make digitalRead(2) return when the button is pressed to GND?',
+      options: [
+        'HIGH — because the resistor adds voltage when closed',
+        'LOW — because closing the button connects pin D2 directly to ground',
+        '512 — the midpoint analog reading',
+        'A random number between 0 and 100',
+      ],
+      correctIndex: 1,
+      explanation: 'With INPUT_PULLUP enabled, pin D2 floats HIGH when unpressed and drops to LOW as soon as the button shorts it to GND.',
+    },
+  ],
 };
 
 export const QUIZ_XP_REWARD = 25;

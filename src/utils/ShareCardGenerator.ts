@@ -13,6 +13,7 @@ export interface ShareCardOptions {
   partsCount: number;
   wiresCount: number;
   code: string;
+  highlightMetric?: string;
 }
 
 const CARD_W = 1200;
@@ -155,6 +156,7 @@ export async function generateShareCardPng(options: ShareCardOptions): Promise<s
     partsCount,
     wiresCount,
     code,
+    highlightMetric,
   } = options;
 
   const canvas = document.createElement('canvas');
@@ -330,6 +332,33 @@ export async function generateShareCardPng(options: ShareCardOptions): Promise<s
   vignette.addColorStop(1, 'rgba(2, 6, 23, 0.45)');
   ctx.fillStyle = vignette;
   ctx.fillRect(frameX, frameY + frameH - 70, frameW, 70);
+
+  // Optional highlight metric pill (e.g. "194 ms · PRO REFLEX")
+  if (highlightMetric) {
+    ctx.font = '800 18px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    const metricText = highlightMetric.trim().toUpperCase();
+    const tw = ctx.measureText(metricText).width;
+    const pillW = Math.min(frameW - 48, tw + 46);
+    const pillH = 44;
+    const pillX = frameX + 24;
+    const pillY = frameY + frameH - pillH - 20;
+
+    roundRectPath(ctx, pillX, pillY, pillW, pillH, 22);
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.86)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(52, 211, 153, 0.85)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = '#34d399';
+    ctx.beginPath();
+    ctx.arc(pillX + 20, pillY + pillH / 2, 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#ecfdf5';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(truncateText(ctx, metricText, pillW - 44), pillX + 34, pillY + pillH / 2 + 0.5);
+  }
   ctx.restore();
 
   // Glowing cyan border around 3D viewport

@@ -10,10 +10,47 @@
  * 7. smart-weather-station: 3D Weather Observatory with spinning Anemometer & Sun/Cloud
  * 8. auto-street-light: 3D Night/Day Street Road with Lamp Post & draggable Sun Orb
  * 9. digital-7seg-counter: 3D Digital Token Counter Kiosk with glowing 7-Segment & Arcade Button
+ * 10. solar-tracker-bot: 3D Dual-LDR Solar Tracker with crystalline panel, sky arc & draggable Sun Orb
+ * 11. ultrasonic-radar-scanner: 3D Servo-mounted HC-SR04 Sonar Turret, sweep cone, blips & draggable targets
  */
 
 import * as THREE from 'three';
 import { ArduinoPinId, CircuitComponent, PinElectricalState } from '../types/circuit';
+
+export interface RadarBlip {
+  angleDeg: number;
+  distanceCm: number;
+  age: number; // 0 (fresh) .. 2.5s (faded)
+  alert: boolean;
+}
+
+export interface RadarScannerTelemetry {
+  angleDeg: number;
+  distanceCm: number;
+  status: 'CLEAR' | 'LOCKED' | 'ALERT';
+  blips: RadarBlip[];
+  targets: { angleDeg: number; distanceCm: number }[];
+}
+
+export interface SolarTrackerTelemetry {
+  sunAngle: number;
+  panelAngle: number;
+  efficiency: number;
+  watts: number;
+  volts: number;
+  leftLight: number;
+  rightLight: number;
+}
+
+export type ReactionPhase = 'READY' | 'WAIT' | 'GO' | 'FOUL' | 'RESULT';
+
+export interface ReactionGameTelemetry {
+  phase: ReactionPhase;
+  lastMs: number | null;
+  bestMs: number | null;
+  isNewBest: boolean;
+  tierLabel: string;
+}
 
 export interface StageTelemetry {
   projectId: string;
@@ -21,6 +58,9 @@ export interface StageTelemetry {
   primaryValue: string;
   secondaryLabel: string;
   secondaryValue: string;
+  solarTracker?: SolarTrackerTelemetry;
+  radarScanner?: RadarScannerTelemetry;
+  reactionGame?: ReactionGameTelemetry;
 }
 
 export class ProjectStage3D {
@@ -81,6 +121,58 @@ export class ProjectStage3D {
   private cntButtonMesh: THREE.Mesh | null = null;
   private cntButtonBaseY = 1.05;
 
+  // Solar Tracker refs
+  private stPanelPivot: THREE.Group | null = null;
+  private stSunGroup: THREE.Group | null = null;
+  private stSunMat: THREE.MeshStandardMaterial | null = null;
+  private stSunLight: THREE.PointLight | null = null;
+  private stEffStripMat: THREE.MeshStandardMaterial | null = null;
+  private stLdrLeftMat: THREE.MeshStandardMaterial | null = null;
+  private stLdrRightMat: THREE.MeshStandardMaterial | null = null;
+  private stPanelTex: THREE.CanvasTexture | null = null;
+  private stPlateTex: THREE.CanvasTexture | null = null;
+  private stPlateCtx: CanvasRenderingContext2D | null = null;
+  private stLastPlateKey = '';
+  private stSunAngleDeg = 115;
+
+  // Ultrasonic Radar Scanner refs
+  private readonly rdOriginZ = 1.95;
+  private readonly rdDeckY = 0.32;
+  private readonly rdMaxRadius = 3.6; // represents 60 cm
+  private readonly rdMaxCm = 60;
+  private readonly rdBeamHalfAngleDeg = 9;
+  private readonly rdBlipLifetime = 2.6;
+  private rdDeckTex: THREE.CanvasTexture | null = null;
+  private rdTurretPivot: THREE.Group | null = null;
+  private rdTurretAngleDeg = 90;
+  private rdSweepConeMat: THREE.MeshBasicMaterial | null = null;
+  private rdSweepEdgeMat: THREE.LineBasicMaterial | null = null;
+  private rdStatusLedMat: THREE.MeshStandardMaterial | null = null;
+  private rdTargets: { group: THREE.Group; rimMat: THREE.MeshStandardMaterial; angleDeg: number; radius: number }[] = [];
+  private rdBlipMeshes: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; age: number; active: boolean }[] = [];
+  private rdBlipData: Map<number, RadarBlip> = new Map();
+  private rdLastSampleBucket = -999;
+
+  // Reaction Time Reflex Game refs
+  private rgButtonDome: THREE.Mesh | null = null;
+  private rgButtonBaseY = 1.06;
+  private rgButtonCurrentY = 1.06;
+  private rgButtonMat: THREE.MeshStandardMaterial | null = null;
+  private rgWaitMat: THREE.MeshStandardMaterial | null = null;
+  private rgGoMat: THREE.MeshStandardMaterial | null = null;
+  private rgWaitLight: THREE.PointLight | null = null;
+  private rgGoLight: THREE.PointLight | null = null;
+  private rgFloorRingMat: THREE.MeshBasicMaterial | null = null;
+  private rgSideAccentMat: THREE.MeshStandardMaterial | null = null;
+  private rgScreenTex: THREE.CanvasTexture | null = null;
+  private rgScreenCtx: CanvasRenderingContext2D | null = null;
+  private rgLastScreenKey = '';
+  private rgPhase: ReactionPhase = 'READY';
+  private rgLastMs: number | null = null;
+  private rgBestMs: number | null = null;
+  private rgIsNewBest = false;
+  private rgPulseFlash = 0;
+
   constructor() {
     this.group.name = 'project-stage-3d';
     this.group.visible = false;
@@ -117,9 +209,84 @@ export class ProjectStage3D {
       case 'digital-7seg-counter':
         this.buildCounterStage();
         break;
+      case 'solar-tracker-bot':
+        this.buildSolarTrackerStage();
+        break;
+      case 'ultrasonic-radar-scanner':
+        this.buildRadarScannerStage();
+        break;
+      case 'reaction-time-game':
+        this.buildReactionGameStage();
+        break;
       default:
         this.buildTrafficLightStage();
         break;
+    }
+  }
+
+  public getRadarDeckY(): number {
+    return this.rdDeckY;
+  }
+
+  public moveRadarTarget(targetIndex: number, worldX: number, worldZ: number): number {
+    const t = this.rdTargets[targetIndex];
+    if (!t) return this.getRadarDistanceCm(this.rdTurretAngleDeg);
+
+    const dx = worldX;
+    const dz = this.rdOriginZ - worldZ;
+    let r = Math.hypot(dx, dz);
+    let deg = THREE.MathUtils.radToDeg(Math.atan2(dz, dx));
+    if (deg < 0) deg = dx >= 0 ? 15 : 165;
+    deg = Math.max(15, Math.min(165, deg));
+    r = Math.max(0.8, Math.min(3.2, r));
+
+    const rad = THREE.MathUtils.degToRad(deg);
+    const nx = Math.cos(rad) * r;
+    const nz = this.rdOriginZ - Math.sin(rad) * r;
+    t.angleDeg = deg;
+    t.radius = r;
+    t.group.position.set(nx, this.rdDeckY, nz);
+
+    return this.getRadarDistanceCm(this.rdTurretAngleDeg);
+  }
+
+  public getRadarDistanceCm(servoAngleDeg: number): number {
+    const cmPerUnit = this.rdMaxCm / this.rdMaxRadius;
+    let shortest = 120;
+    for (const t of this.rdTargets) {
+      const diff = Math.abs(t.angleDeg - servoAngleDeg);
+      if (diff <= this.rdBeamHalfAngleDeg) {
+        const hitCm = t.radius * cmPerUnit - 2.2;
+        if (hitCm < shortest) shortest = hitCm;
+      }
+    }
+    if (shortest >= 119) return 120;
+    return Math.max(4, Math.min(70, Math.round(shortest)));
+  }
+
+  public setSolarSunAngle(angleDeg: number): void {
+    this.stSunAngleDeg = Math.max(15, Math.min(165, Math.round(angleDeg)));
+  }
+
+  public getSolarSunAngle(): number {
+    return this.stSunAngleDeg;
+  }
+
+  public setReactionGameState(state: {
+    phase: ReactionPhase;
+    lastMs: number | null;
+    bestMs: number | null;
+    isNewBest: boolean;
+  }): void {
+    const triggeredBurst =
+      (state.phase === 'GO' && this.rgPhase !== 'GO') ||
+      (state.isNewBest && !this.rgIsNewBest);
+    this.rgPhase = state.phase;
+    this.rgLastMs = state.lastMs;
+    this.rgBestMs = state.bestMs;
+    this.rgIsNewBest = state.isNewBest;
+    if (triggeredBurst) {
+      this.rgPulseFlash = 1;
     }
   }
 
@@ -161,8 +328,50 @@ export class ProjectStage3D {
     this.slSunMat = null;
     this.cntButtonMesh = null;
 
+    this.stPanelPivot = null;
+    this.stSunGroup = null;
+    this.stSunMat = null;
+    this.stSunLight = null;
+    this.stEffStripMat = null;
+    this.stLdrLeftMat = null;
+    this.stLdrRightMat = null;
+    this.stPanelTex?.dispose();
+    this.stPanelTex = null;
+    this.stPlateTex?.dispose();
+    this.stPlateTex = null;
+    this.stPlateCtx = null;
+    this.stLastPlateKey = '';
+    this.stSunAngleDeg = 115;
+
+    this.rdDeckTex?.dispose();
+    this.rdDeckTex = null;
+    this.rdTurretPivot = null;
+    this.rdTurretAngleDeg = 90;
+    this.rdSweepConeMat = null;
+    this.rdSweepEdgeMat = null;
+    this.rdStatusLedMat = null;
+    this.rdTargets = [];
+    this.rdBlipMeshes = [];
+    this.rdBlipData.clear();
+    this.rdLastSampleBucket = -999;
+
+    this.rgButtonDome = null;
+    this.rgButtonCurrentY = this.rgButtonBaseY;
+    this.rgButtonMat = null;
+    this.rgWaitMat = null;
+    this.rgGoMat = null;
+    this.rgWaitLight = null;
+    this.rgGoLight = null;
+    this.rgFloorRingMat = null;
+    this.rgSideAccentMat = null;
+    this.rgScreenTex?.dispose();
+    this.rgScreenTex = null;
+    this.rgScreenCtx = null;
+    this.rgLastScreenKey = '';
+    this.rgPulseFlash = 0;
+
     this.stageRoot.traverse((obj) => {
-      if ((obj as THREE.Mesh).isMesh) {
+      if ((obj as THREE.Mesh).isMesh || (obj as THREE.Line).isLine || (obj as THREE.LineSegments).isLineSegments) {
         const m = obj as THREE.Mesh;
         m.geometry?.dispose();
         const mats = Array.isArray(m.material) ? m.material : [m.material];
@@ -780,6 +989,848 @@ export class ProjectStage3D {
     this.stageRoot.add(this.cntButtonMesh);
   }
 
+  // ─── 12. REACTION TIME REFLEX ARCADE DIORAMA ──────────────────────────────
+  private getReactionTierLabel(ms: number | null): string {
+    if (ms === null) return '';
+    if (ms < 180) return 'GODLIKE';
+    if (ms < 250) return 'PRO';
+    if (ms < 350) return 'FAST';
+    return 'KEEP TRYING';
+  }
+
+  private drawReactionScreen(
+    phase: ReactionPhase,
+    lastMs: number | null,
+    bestMs: number | null,
+    isNewBest: boolean
+  ): void {
+    const ctx = this.rgScreenCtx;
+    const tex = this.rgScreenTex;
+    if (!ctx || !tex) return;
+
+    const key = `${phase}|${lastMs ?? ''}|${bestMs ?? ''}|${isNewBest ? 1 : 0}`;
+    if (key === this.rgLastScreenKey) return;
+    this.rgLastScreenKey = key;
+
+    const W = 512;
+    const H = 256;
+
+    // Cyber-dark screen background
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    if (phase === 'GO') {
+      bg.addColorStop(0, '#022c22');
+      bg.addColorStop(1, '#064e3b');
+    } else if (phase === 'WAIT') {
+      bg.addColorStop(0, '#2a0711');
+      bg.addColorStop(1, '#1a0b1e');
+    } else if (phase === 'FOUL') {
+      bg.addColorStop(0, '#450a0a');
+      bg.addColorStop(1, '#1f0606');
+    } else if (phase === 'RESULT' && isNewBest) {
+      bg.addColorStop(0, '#083344');
+      bg.addColorStop(1, '#0f172a');
+    } else {
+      bg.addColorStop(0, '#020617');
+      bg.addColorStop(1, '#0f172a');
+    }
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Scanline texture
+    ctx.fillStyle = 'rgba(255,255,255,0.03)';
+    for (let y = 0; y < H; y += 6) {
+      ctx.fillRect(0, y, W, 2);
+    }
+
+    // Outer frame border
+    const borderColor =
+      phase === 'GO'
+        ? '#34d399'
+        : phase === 'WAIT'
+          ? '#f43f5e'
+          : phase === 'FOUL'
+            ? '#fb7185'
+            : isNewBest
+              ? '#22d3ee'
+              : '#38bdf8';
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = 6;
+    ctx.strokeRect(8, 8, W - 16, H - 16);
+
+    // Header label
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '700 22px system-ui, -apple-system, Segoe UI, sans-serif';
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillText('ARDUINOLAB REFLEX TESTER', W / 2, 42);
+
+    // Main readout
+    let mainText = 'PRESS START';
+    let mainColor = '#e2e8f0';
+    let subText = 'WAIT FOR GREEN LED + BEEP';
+    let subColor = '#94a3b8';
+
+    if (phase === 'WAIT') {
+      mainText = 'GET READY...';
+      mainColor = '#fb7185';
+      subText = 'DO NOT PRESS YET!';
+      subColor = '#fda4af';
+    } else if (phase === 'GO') {
+      mainText = 'GO! SMASH!';
+      mainColor = '#34d399';
+      subText = 'HIT THE ARCADE BUTTON NOW!';
+      subColor = '#a7f3d0';
+    } else if (phase === 'FOUL') {
+      mainText = 'TOO EARLY!';
+      mainColor = '#f87171';
+      subText = 'FALSE START — WAIT FOR GREEN';
+      subColor = '#fecaca';
+    } else if (phase === 'RESULT' && lastMs !== null) {
+      mainText = `${lastMs} ms`;
+      mainColor = isNewBest ? '#22d3ee' : '#34d399';
+      const tier = this.getReactionTierLabel(lastMs);
+      subText = isNewBest ? `★ NEW BEST! · ${tier}` : tier;
+      subColor = isNewBest ? '#67e8f9' : '#fde68a';
+    }
+
+    ctx.font = '900 66px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.fillStyle = mainColor;
+    ctx.fillText(mainText, W / 2, 118);
+
+    ctx.font = '800 24px system-ui, -apple-system, Segoe UI, sans-serif';
+    ctx.fillStyle = subColor;
+    ctx.fillText(subText, W / 2, 174);
+
+    // Bottom BEST bar
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+    ctx.fillRect(22, 200, W - 44, 38);
+    ctx.font = '700 20px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillText(
+      bestMs !== null ? `PERSONAL BEST: ${bestMs} ms` : 'PERSONAL BEST: -- ms',
+      W / 2,
+      219
+    );
+
+    tex.needsUpdate = true;
+  }
+
+  private buildReactionGameStage(): void {
+    this.buildBasePlatform(0x0b1120, 0x10b981);
+
+    // Ambient radial reflex pulse ring on floor
+    this.rgFloorRingMat = new THREE.MeshBasicMaterial({
+      color: 0x06b6d4,
+      transparent: true,
+      opacity: 0.28,
+      side: THREE.DoubleSide,
+    });
+    const floorRing = new THREE.Mesh(
+      new THREE.RingGeometry(2.65, 3.25, 48),
+      this.rgFloorRingMat
+    );
+    floorRing.rotation.x = -Math.PI / 2;
+    floorRing.position.set(0, 0.34, 0.65);
+    this.stageRoot.add(floorRing);
+
+    // Sleek cyber-arcade console pedestal
+    const bodyMat = new THREE.MeshStandardMaterial({
+      color: 0x111827,
+      roughness: 0.36,
+      metalness: 0.55,
+    });
+    const rimMat = new THREE.MeshStandardMaterial({
+      color: 0x475569,
+      roughness: 0.25,
+      metalness: 0.78,
+    });
+    this.rgSideAccentMat = new THREE.MeshStandardMaterial({
+      color: 0x06b6d4,
+      emissive: 0x06b6d4,
+      emissiveIntensity: 0.65,
+      roughness: 0.25,
+    });
+
+    // Lower cabinet base
+    const baseBox = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.85, 4.4), bodyMat);
+    baseBox.position.set(0, 0.62, 0.3);
+    baseBox.castShadow = true;
+    baseBox.receiveShadow = true;
+    this.stageRoot.add(baseBox);
+
+    // Beveled metallic rim around console deck
+    const rimBox = new THREE.Mesh(new THREE.BoxGeometry(5.36, 0.14, 4.56), rimMat);
+    rimBox.position.set(0, 1.04, 0.3);
+    this.stageRoot.add(rimBox);
+
+    // Glowing neon side accent strips
+    for (const sx of [-2.68, 2.68]) {
+      const strip = new THREE.Mesh(
+        new THREE.BoxGeometry(0.1, 0.5, 4.1),
+        this.rgSideAccentMat
+      );
+      strip.position.set(sx, 0.68, 0.3);
+      this.stageRoot.add(strip);
+    }
+
+    // Back vertical scoreboard tower
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(5.0, 2.5, 1.3), bodyMat);
+    tower.position.set(0, 2.2, -1.25);
+    tower.castShadow = true;
+    this.stageRoot.add(tower);
+
+    // Metallic scoreboard bezel
+    const bezel = new THREE.Mesh(new THREE.BoxGeometry(4.55, 2.15, 0.16), rimMat);
+    bezel.position.set(0, 2.35, -0.58);
+    this.stageRoot.add(bezel);
+
+    // Angled Digital Scoreboard Screen (CanvasTexture)
+    const screenCanvas = document.createElement('canvas');
+    screenCanvas.width = 512;
+    screenCanvas.height = 256;
+    this.rgScreenCtx = screenCanvas.getContext('2d');
+    this.rgScreenTex = new THREE.CanvasTexture(screenCanvas);
+    this.rgScreenTex.colorSpace = THREE.SRGBColorSpace;
+    this.rgLastScreenKey = '';
+    this.drawReactionScreen(this.rgPhase, this.rgLastMs, this.rgBestMs, this.rgIsNewBest);
+
+    const screenMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.25, 1.92),
+      new THREE.MeshBasicMaterial({ map: this.rgScreenTex })
+    );
+    screenMesh.position.set(0, 2.35, -0.49);
+    this.stageRoot.add(screenMesh);
+
+    // Dual Traffic-Style Indicator Beacons (WAIT = Red left, GO! = Green right)
+    const beaconHousingMat = new THREE.MeshStandardMaterial({
+      color: 0x1e293b,
+      roughness: 0.4,
+      metalness: 0.6,
+    });
+
+    // Left: RED WAIT Beacon
+    const waitPod = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.62, 0.45, 24), beaconHousingMat);
+    waitPod.position.set(-1.55, 3.65, -1.1);
+    this.stageRoot.add(waitPod);
+
+    this.rgWaitMat = new THREE.MeshStandardMaterial({
+      color: 0x7f1d1d,
+      emissive: 0xef4444,
+      emissiveIntensity: 0.12,
+      roughness: 0.18,
+      metalness: 0.1,
+    });
+    const waitDome = new THREE.Mesh(
+      new THREE.SphereGeometry(0.46, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.62),
+      this.rgWaitMat
+    );
+    waitDome.position.set(-1.55, 3.82, -1.1);
+    this.stageRoot.add(waitDome);
+
+    this.rgWaitLight = new THREE.PointLight(0xef4444, 0, 5.5);
+    this.rgWaitLight.position.set(-1.55, 4.3, -0.8);
+    this.stageRoot.add(this.rgWaitLight);
+
+    // Right: GREEN GO! Beacon
+    const goPod = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.62, 0.45, 24), beaconHousingMat);
+    goPod.position.set(1.55, 3.65, -1.1);
+    this.stageRoot.add(goPod);
+
+    this.rgGoMat = new THREE.MeshStandardMaterial({
+      color: 0x064e3b,
+      emissive: 0x10b981,
+      emissiveIntensity: 0.12,
+      roughness: 0.18,
+      metalness: 0.1,
+    });
+    const goDome = new THREE.Mesh(
+      new THREE.SphereGeometry(0.46, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.62),
+      this.rgGoMat
+    );
+    goDome.position.set(1.55, 3.82, -1.1);
+    this.stageRoot.add(goDome);
+
+    this.rgGoLight = new THREE.PointLight(0x10b981, 0, 6);
+    this.rgGoLight.position.set(1.55, 4.3, -0.8);
+    this.stageRoot.add(this.rgGoLight);
+
+    // Giant Tactile 3D Arcade Smash Button
+    const btnCollar = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.38, 1.56, 0.34, 32),
+      rimMat
+    );
+    btnCollar.position.set(0, 1.12, 1.15);
+    this.stageRoot.add(btnCollar);
+
+    this.rgButtonBaseY = 1.28;
+    this.rgButtonCurrentY = this.rgButtonBaseY;
+    this.rgButtonMat = new THREE.MeshStandardMaterial({
+      color: 0x06b6d4,
+      emissive: 0x0891b2,
+      emissiveIntensity: 0.55,
+      roughness: 0.22,
+      metalness: 0.15,
+    });
+    this.rgButtonDome = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.08, 1.22, 0.42, 32),
+      this.rgButtonMat
+    );
+    this.rgButtonDome.position.set(0, this.rgButtonBaseY, 1.15);
+    this.rgButtonDome.castShadow = true;
+    this.rgButtonDome.userData = {
+      interactType: 'stage-reaction-btn',
+      stageClick: 'reaction-button',
+      projectId: 'reaction-time-game',
+    };
+    this.interactiveMeshes.push(this.rgButtonDome);
+    this.stageRoot.add(this.rgButtonDome);
+  }
+
+  // ─── 10. DUAL-LDR SOLAR TRACKER DIORAMA ────────────────────────────────────
+  private createSolarPanelTexture(): THREE.CanvasTexture {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 320;
+    const ctx = canvas.getContext('2d')!;
+
+    // Deep photovoltaic silicon gradient
+    const grad = ctx.createLinearGradient(0, 0, 512, 320);
+    grad.addColorStop(0, '#0a2558');
+    grad.addColorStop(0.5, '#0f367a');
+    grad.addColorStop(1, '#081b40');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 512, 320);
+
+    // Subtle shimmer stripes inside cells
+    const cols = 6;
+    const rows = 4;
+    const pad = 14;
+    const cellW = (512 - pad * 2) / cols;
+    const cellH = (320 - pad * 2) / rows;
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const x = pad + c * cellW + 3;
+        const y = pad + r * cellH + 3;
+        const w = cellW - 6;
+        const h = cellH - 6;
+        ctx.fillStyle = (r + c) % 2 === 0 ? '#0d3b8c' : '#0a3073';
+        ctx.fillRect(x, y, w, h);
+
+        // Fine silver micro-busbars
+        ctx.strokeStyle = 'rgba(186, 230, 253, 0.25)';
+        ctx.lineWidth = 1;
+        for (let b = 1; b <= 3; b++) {
+          const bx = x + (w / 4) * b;
+          ctx.beginPath();
+          ctx.moveTo(bx, y);
+          ctx.lineTo(bx, y + h);
+          ctx.stroke();
+        }
+      }
+    }
+
+    // Crisp silver cell grid lines
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 3;
+    for (let c = 0; c <= cols; c++) {
+      const gx = pad + c * cellW;
+      ctx.beginPath();
+      ctx.moveTo(gx, pad);
+      ctx.lineTo(gx, 320 - pad);
+      ctx.stroke();
+    }
+    for (let r = 0; r <= rows; r++) {
+      const gy = pad + r * cellH;
+      ctx.beginPath();
+      ctx.moveTo(pad, gy);
+      ctx.lineTo(512 - pad, gy);
+      ctx.stroke();
+    }
+
+    // Outer metallic border
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 12;
+    ctx.strokeRect(6, 6, 500, 308);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  private buildSolarTrackerStage(): void {
+    // Stylized grassy solar pad base platform
+    this.buildBasePlatform(0x0d261e, 0x10b981);
+
+    // Subtle concrete mounting pad
+    const pad = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.1, 2.35, 0.26, 28),
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.72, metalness: 0.2 })
+    );
+    pad.position.set(0, 0.43, -0.35);
+    pad.receiveShadow = true;
+    this.stageRoot.add(pad);
+
+    // Efficiency LED glow ring / bar strip around front edge of mounting pad
+    this.stEffStripMat = new THREE.MeshStandardMaterial({
+      color: 0x10b981,
+      emissive: 0x10b981,
+      emissiveIntensity: 1.2,
+      roughness: 0.25,
+    });
+    const effRing = new THREE.Mesh(
+      new THREE.TorusGeometry(2.22, 0.065, 10, 48),
+      this.stEffStripMat
+    );
+    effRing.rotation.x = Math.PI / 2;
+    effRing.position.set(0, 0.56, -0.35);
+    this.stageRoot.add(effRing);
+
+    const effBar = new THREE.Mesh(
+      new THREE.BoxGeometry(4.6, 0.12, 0.22),
+      this.stEffStripMat
+    );
+    effBar.position.set(0, 0.38, 2.75);
+    this.stageRoot.add(effBar);
+
+    // Central steel mounting pole
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.35, metalness: 0.75 });
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 1.55, 20), poleMat);
+    pole.position.set(0, 1.32, -0.35);
+    pole.castShadow = true;
+    this.stageRoot.add(pole);
+
+    // Servo hub housing at pivot
+    const hub = new THREE.Mesh(
+      new THREE.BoxGeometry(0.82, 0.48, 0.56),
+      new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.4, metalness: 0.35 })
+    );
+    hub.position.set(0, 2.08, -0.35);
+    hub.castShadow = true;
+    this.stageRoot.add(hub);
+
+    // Hinged Solar Panel Pivot (rotates around Z to face East/Left or West/Right)
+    this.stPanelPivot = new THREE.Group();
+    this.stPanelPivot.position.set(0, 2.22, -0.35);
+    this.stageRoot.add(this.stPanelPivot);
+
+    // Aluminum frame backing
+    const frame = new THREE.Mesh(
+      new THREE.BoxGeometry(3.8, 0.14, 2.4),
+      new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.32, metalness: 0.78 })
+    );
+    frame.position.set(0, 0.12, 0);
+    frame.castShadow = true;
+    this.stPanelPivot.add(frame);
+
+    // Crystalline photovoltaic cell surface
+    this.stPanelTex = this.createSolarPanelTexture();
+    const cellSurface = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.62, 2.22),
+      new THREE.MeshStandardMaterial({
+        map: this.stPanelTex,
+        roughness: 0.18,
+        metalness: 0.65,
+      })
+    );
+    cellSurface.rotation.x = -Math.PI / 2;
+    cellSurface.position.set(0, 0.195, 0);
+    this.stPanelPivot.add(cellSurface);
+
+    // Two small yellow LDR sensor domes mounted on Left (East) and Right (West) edges
+    const ldrBaseMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55 });
+    this.stLdrLeftMat = new THREE.MeshStandardMaterial({
+      color: 0xfde047,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.6,
+      roughness: 0.25,
+    });
+    this.stLdrRightMat = new THREE.MeshStandardMaterial({
+      color: 0xfde047,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.6,
+      roughness: 0.25,
+    });
+
+    const addLdrWing = (x: number, domeMat: THREE.MeshStandardMaterial) => {
+      const mount = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.5), ldrBaseMat);
+      mount.position.set(x, 0.22, 0.2);
+      this.stPanelPivot!.add(mount);
+
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2), domeMat);
+      dome.position.set(x, 0.29, 0.2);
+      this.stPanelPivot!.add(dome);
+    };
+    addLdrWing(-2.02, this.stLdrLeftMat);
+    addLdrWing(2.02, this.stLdrRightMat);
+
+    // Semi-circular Sky Arc Guide showing sun path (East Left ↔ Zenith ↔ West Right)
+    const arcRadius = 4.35;
+    const arc = new THREE.Mesh(
+      new THREE.TorusGeometry(arcRadius, 0.04, 10, 64, Math.PI),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.42 })
+    );
+    arc.position.set(0, 1.35, -0.35);
+    this.stageRoot.add(arc);
+
+    // Subtle tick markers at East (150°), Zenith (90°), West (30°)
+    const tickMat = new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.6 });
+    for (const deg of [150, 90, 30]) {
+      const rad = THREE.MathUtils.degToRad(deg);
+      const tick = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 10), tickMat);
+      tick.position.set(Math.cos(rad) * arcRadius, 1.35 + Math.sin(rad) * arcRadius, -0.35);
+      this.stageRoot.add(tick);
+    }
+
+    // Draggable 3D Sun Orb + corona halo + PointLight
+    this.stSunGroup = new THREE.Group();
+    const initRad = THREE.MathUtils.degToRad(this.stSunAngleDeg);
+    this.stSunGroup.position.set(
+      Math.cos(initRad) * arcRadius,
+      1.35 + Math.sin(initRad) * arcRadius,
+      -0.35
+    );
+
+    this.stSunMat = new THREE.MeshStandardMaterial({
+      color: 0xfef08a,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 1.9,
+      roughness: 0.15,
+    });
+    const sunSphere = new THREE.Mesh(new THREE.SphereGeometry(0.56, 24, 24), this.stSunMat);
+    sunSphere.userData = {
+      interactType: 'stage-solar-sun',
+      stageDrag: 'solar-sun',
+      projectId: 'solar-tracker-bot',
+    };
+    this.interactiveMeshes.push(sunSphere);
+    this.stSunGroup.add(sunSphere);
+
+    // Soft outer corona halo
+    const corona = new THREE.Mesh(
+      new THREE.SphereGeometry(0.84, 20, 20),
+      new THREE.MeshBasicMaterial({
+        color: 0xfde047,
+        transparent: true,
+        opacity: 0.22,
+        depthWrite: false,
+      })
+    );
+    corona.userData = {
+      interactType: 'stage-solar-sun',
+      stageDrag: 'solar-sun',
+      projectId: 'solar-tracker-bot',
+    };
+    this.interactiveMeshes.push(corona);
+    this.stSunGroup.add(corona);
+
+    this.stSunLight = new THREE.PointLight(0xfde047, 2.6, 14);
+    this.stSunGroup.add(this.stSunLight);
+    this.stageRoot.add(this.stSunGroup);
+
+    // Front readout display plate on the base
+    const plateCanvas = document.createElement('canvas');
+    plateCanvas.width = 512;
+    plateCanvas.height = 160;
+    this.stPlateCtx = plateCanvas.getContext('2d');
+    this.stPlateTex = new THREE.CanvasTexture(plateCanvas);
+    this.stPlateTex.colorSpace = THREE.SRGBColorSpace;
+    this.stLastPlateKey = '';
+
+    const plateStand = new THREE.Mesh(
+      new THREE.BoxGeometry(3.6, 0.95, 0.16),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.45, metalness: 0.4 })
+    );
+    plateStand.position.set(0, 0.85, 2.75);
+    plateStand.rotation.x = -0.35;
+    this.stageRoot.add(plateStand);
+
+    const plateFace = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.4, 0.82),
+      new THREE.MeshBasicMaterial({ map: this.stPlateTex })
+    );
+    plateFace.position.set(0, 0.865, 2.84);
+    plateFace.rotation.x = -0.35;
+    this.stageRoot.add(plateFace);
+  }
+
+  // ─── 11. ULTRASONIC RADAR SCANNER DIORAMA ─────────────────────────────────
+  private buildRadarScannerStage(): void {
+    this.buildBasePlatform(0x071217, 0x10b981);
+
+    // Procedural high-DPI radar deck CanvasTexture (1:1 aspect ratio)
+    const cw = 1024;
+    const ch = 512;
+    const planeW = 8.2;
+    const planeH = 4.1;
+    const pxPerUnit = cw / planeW;
+    const ox = cw / 2;
+    const oy = 472;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = cw;
+    canvas.height = ch;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = '#03110d';
+      ctx.fillRect(0, 0, cw, ch);
+
+      // Subtle radial phosphor glow
+      const grad = ctx.createRadialGradient(ox, oy, 20, ox, oy, this.rdMaxRadius * pxPerUnit);
+      grad.addColorStop(0, 'rgba(16, 185, 129, 0.22)');
+      grad.addColorStop(0.6, 'rgba(6, 78, 59, 0.14)');
+      grad.addColorStop(1, 'rgba(3, 17, 13, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(ox, oy, this.rdMaxRadius * pxPerUnit, Math.PI, 0, false);
+      ctx.closePath();
+      ctx.fill();
+
+      // Concentric range rings: 15cm, 30cm, 45cm, 60cm
+      const rings = [15, 30, 45, 60];
+      rings.forEach((cm, idx) => {
+        const rr = (cm / this.rdMaxCm) * this.rdMaxRadius * pxPerUnit;
+        ctx.strokeStyle = idx === rings.length - 1 ? 'rgba(52, 211, 153, 0.85)' : 'rgba(16, 185, 129, 0.42)';
+        ctx.lineWidth = idx === rings.length - 1 ? 3.5 : 2;
+        ctx.setLineDash(idx === 0 ? [8, 8] : []);
+        ctx.beginPath();
+        ctx.arc(ox, oy, rr, Math.PI, 0, false);
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(110, 231, 183, 0.85)';
+        ctx.font = 'bold 20px monospace';
+        ctx.fillText(`${cm}cm`, ox + 8, oy - rr + 22);
+      });
+      ctx.setLineDash([]);
+
+      // Degree spokes & tick labels
+      const spokeAngles = [15, 45, 75, 90, 105, 135, 165];
+      spokeAngles.forEach((deg) => {
+        const rad = THREE.MathUtils.degToRad(deg);
+        const maxPx = this.rdMaxRadius * pxPerUnit;
+        const ex = ox + Math.cos(rad) * maxPx;
+        const ey = oy - Math.sin(rad) * maxPx;
+        ctx.strokeStyle = deg === 90 ? 'rgba(52, 211, 153, 0.55)' : 'rgba(16, 185, 129, 0.25)';
+        ctx.lineWidth = deg === 15 || deg === 165 ? 2.5 : 1.5;
+        ctx.beginPath();
+        ctx.moveTo(ox, oy);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+
+        if ([15, 45, 90, 135, 165].includes(deg)) {
+          const lx = ox + Math.cos(rad) * (maxPx + 22) - 20;
+          const ly = oy - Math.sin(rad) * (maxPx + 22) + 7;
+          ctx.fillStyle = '#34d399';
+          ctx.font = 'bold 20px monospace';
+          ctx.fillText(`${deg}°`, lx, ly);
+        }
+      });
+
+      // Baseline
+      ctx.strokeStyle = 'rgba(52, 211, 153, 0.75)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(ox - this.rdMaxRadius * pxPerUnit, oy);
+      ctx.lineTo(ox + this.rdMaxRadius * pxPerUnit, oy);
+      ctx.stroke();
+    }
+
+    this.rdDeckTex = new THREE.CanvasTexture(canvas);
+    this.rdDeckTex.colorSpace = THREE.SRGBColorSpace;
+    const zOffset = (oy / ch - 0.5) * planeH;
+
+    const deckPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(planeW, planeH),
+      new THREE.MeshBasicMaterial({ map: this.rdDeckTex })
+    );
+    deckPlane.rotation.x = -Math.PI / 2;
+    deckPlane.position.set(0, this.rdDeckY + 0.01, this.rdOriginZ - zOffset);
+    this.stageRoot.add(deckPlane);
+
+    // Outer raised glowing rim arc
+    const rimArc = new THREE.Mesh(
+      new THREE.RingGeometry(this.rdMaxRadius, this.rdMaxRadius + 0.08, 64, 1, 0, Math.PI),
+      new THREE.MeshBasicMaterial({ color: 0x10b981, transparent: true, opacity: 0.7, side: THREE.DoubleSide })
+    );
+    rimArc.rotation.x = -Math.PI / 2;
+    rimArc.position.set(0, this.rdDeckY + 0.025, this.rdOriginZ);
+    this.stageRoot.add(rimArc);
+
+    // Turret Pedestal
+    const pedestalMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.65 });
+    const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.58, 0.42, 24), pedestalMat);
+    pedestal.position.set(0, this.rdDeckY + 0.21, this.rdOriginZ);
+    pedestal.castShadow = true;
+    this.stageRoot.add(pedestal);
+
+    // Status LED on pedestal base
+    this.rdStatusLedMat = new THREE.MeshStandardMaterial({
+      color: 0x22c55e,
+      emissive: 0x22c55e,
+      emissiveIntensity: 0.8,
+      roughness: 0.2,
+    });
+    const statusLed = new THREE.Mesh(new THREE.SphereGeometry(0.085, 16, 16), this.rdStatusLedMat);
+    statusLed.position.set(0, this.rdDeckY + 0.36, this.rdOriginZ + 0.42);
+    this.stageRoot.add(statusLed);
+
+    // Rotating Servo Horn Pivot
+    this.rdTurretPivot = new THREE.Group();
+    this.rdTurretPivot.position.set(0, this.rdDeckY + 0.42, this.rdOriginZ);
+    this.stageRoot.add(this.rdTurretPivot);
+
+    // Servo hub & mounting bracket
+    const hub = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.24, 0.28, 0.22, 18),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.5 })
+    );
+    hub.position.y = 0.11;
+    hub.castShadow = true;
+    this.rdTurretPivot.add(hub);
+
+    const horn = new THREE.Mesh(
+      new THREE.BoxGeometry(0.66, 0.08, 0.22),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35 })
+    );
+    horn.position.y = 0.24;
+    this.rdTurretPivot.add(horn);
+
+    // Miniature HC-SR04 Ultrasonic Module (blue PCB + twin silver transducers)
+    const pcb = new THREE.Mesh(
+      new THREE.BoxGeometry(1.1, 0.48, 0.1),
+      new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.38, metalness: 0.25 })
+    );
+    pcb.position.set(0, 0.54, -0.02);
+    pcb.castShadow = true;
+    this.rdTurretPivot.add(pcb);
+
+    const eyeGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.26, 20);
+    eyeGeo.rotateX(Math.PI / 2);
+    const eyeMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.22, metalness: 0.85 });
+    const meshMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.65, metalness: 0.5 });
+    for (const ex of [-0.27, 0.27]) {
+      const eye = new THREE.Mesh(eyeGeo, eyeMat);
+      eye.position.set(ex, 0.54, -0.17);
+      eye.castShadow = true;
+      this.rdTurretPivot.add(eye);
+
+      const core = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.04, 16).rotateX(Math.PI / 2), meshMat);
+      core.position.set(ex, 0.54, -0.30);
+      this.rdTurretPivot.add(core);
+    }
+
+    // Translucent Radar Sweep Wedge / Cone attached to turret pivot (points along -Z)
+    const coneHalfRad = THREE.MathUtils.degToRad(this.rdBeamHalfAngleDeg);
+    const coneGeo = new THREE.BufferGeometry();
+    const segs = 10;
+    const verts: number[] = [];
+    for (let i = 0; i < segs; i++) {
+      const a0 = -coneHalfRad + (i / segs) * (coneHalfRad * 2);
+      const a1 = -coneHalfRad + ((i + 1) / segs) * (coneHalfRad * 2);
+      verts.push(0, 0, 0);
+      verts.push(Math.sin(a0) * this.rdMaxRadius, 0, -Math.cos(a0) * this.rdMaxRadius);
+      verts.push(Math.sin(a1) * this.rdMaxRadius, 0, -Math.cos(a1) * this.rdMaxRadius);
+    }
+    coneGeo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    coneGeo.computeVertexNormals();
+
+    this.rdSweepConeMat = new THREE.MeshBasicMaterial({
+      color: 0x10b981,
+      transparent: true,
+      opacity: 0.26,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const sweepCone = new THREE.Mesh(coneGeo, this.rdSweepConeMat);
+    sweepCone.position.y = -0.36; // just above the radar deck plane
+    this.rdTurretPivot.add(sweepCone);
+
+    // Crisp center sweep laser line
+    const lineGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, -0.34, 0),
+      new THREE.Vector3(0, -0.34, -this.rdMaxRadius),
+    ]);
+    this.rdSweepEdgeMat = new THREE.LineBasicMaterial({
+      color: 0x34d399,
+      transparent: true,
+      opacity: 0.92,
+    });
+    this.rdTurretPivot.add(new THREE.Line(lineGeo, this.rdSweepEdgeMat));
+
+    // 3 Draggable 3D Target Blocks inside the semicircular scan zone
+    const initialTargets = [
+      { angleDeg: 45, cm: 38, color: 0x38bdf8 },
+      { angleDeg: 95, cm: 24, color: 0xf97316 },
+      { angleDeg: 140, cm: 46, color: 0xa855f7 },
+    ];
+    const cmToUnits = this.rdMaxRadius / this.rdMaxCm;
+
+    initialTargets.forEach((cfg, i) => {
+      const r = cfg.cm * cmToUnits;
+      const rad = THREE.MathUtils.degToRad(cfg.angleDeg);
+      const tx = Math.cos(rad) * r;
+      const tz = this.rdOriginZ - Math.sin(rad) * r;
+
+      const tGroup = new THREE.Group();
+      tGroup.position.set(tx, this.rdDeckY, tz);
+
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(0.46, 0.72, 0.46),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.55 })
+      );
+      body.position.y = 0.36;
+      body.castShadow = true;
+      tGroup.add(body);
+
+      const rimMat = new THREE.MeshStandardMaterial({
+        color: cfg.color,
+        emissive: cfg.color,
+        emissiveIntensity: 0.95,
+        roughness: 0.25,
+      });
+      const topCap = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.08, 0.50), rimMat);
+      topCap.position.y = 0.73;
+      tGroup.add(topCap);
+
+      const baseRing = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.4, 24), rimMat);
+      baseRing.rotation.x = -Math.PI / 2;
+      baseRing.position.y = 0.02;
+      tGroup.add(baseRing);
+
+      tGroup.traverse((child) => {
+        if ((child as THREE.Mesh).isMesh) {
+          child.userData = {
+            interactType: 'stage-radar-target',
+            stageDrag: 'radar-target',
+            targetIndex: i,
+            projectId: 'ultrasonic-radar-scanner',
+          };
+          this.interactiveMeshes.push(child);
+        }
+      });
+
+      this.stageRoot.add(tGroup);
+      this.rdTargets.push({ group: tGroup, rimMat, angleDeg: cfg.angleDeg, radius: r });
+    });
+
+    // Pool of persistent fading 3D blip spheres on the radar deck surface
+    const blipGeo = new THREE.SphereGeometry(0.11, 14, 14);
+    for (let i = 0; i < 42; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0x34d399,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      });
+      const m = new THREE.Mesh(blipGeo, mat);
+      m.position.set(0, this.rdDeckY + 0.08, this.rdOriginZ);
+      m.visible = false;
+      this.stageRoot.add(m);
+      this.rdBlipMeshes.push({ mesh: m, mat, age: this.rdBlipLifetime, active: false });
+    }
+  }
+
   public update(
     components: CircuitComponent[],
     latestStates: Record<string, CircuitComponent['state']>,
@@ -955,6 +2006,322 @@ export class ProjectStage3D {
           this.cntButtonMesh.position.y = THREE.MathUtils.lerp(this.cntButtonMesh.position.y, ty, Math.min(1, dt * 18));
         }
         return { projectId: this.activeProjectId, primaryLabel: 'Display', primaryValue: isRunning ? 'LIVE' : 'IDLE', secondaryLabel: 'Action', secondaryValue: 'Tap 3D Button' };
+      }
+
+      case 'solar-tracker-bot': {
+        const leftLight = Math.max(0, Math.min(1023, Math.round(getState('ldr_left').lightLevel ?? 650)));
+        const rightLight = Math.max(0, Math.min(1023, Math.round(getState('ldr_right').lightLevel ?? 420)));
+        const servoAngle = Math.max(
+          0,
+          Math.min(
+            180,
+            Math.round(
+              isRunning
+                ? (getState('servo_solar').servoAngle ?? pinStates.D9.activeServoAngle ?? 90)
+                : (getState('servo_solar').servoAngle ?? 90)
+            )
+          )
+        );
+
+        // Keep sun orb position synced along the sky arc (15° West/Right ↔ 165° East/Left)
+        const sunAngleDeg = this.stSunAngleDeg;
+        const arcRadius = 4.35;
+        if (this.stSunGroup) {
+          const sunRad = THREE.MathUtils.degToRad(sunAngleDeg);
+          const targetX = Math.cos(sunRad) * arcRadius;
+          const targetY = 1.35 + Math.sin(sunRad) * arcRadius;
+          this.stSunGroup.position.x = THREE.MathUtils.lerp(this.stSunGroup.position.x, targetX, Math.min(1, dt * 12));
+          this.stSunGroup.position.y = THREE.MathUtils.lerp(this.stSunGroup.position.y, targetY, Math.min(1, dt * 12));
+        }
+
+        // Smoothly tilt solar panel toward servoAngle (165° tilts left/East +Z, 15° tilts right/West -Z)
+        if (this.stPanelPivot) {
+          const tiltDeg = ((servoAngle - 90) / 75) * 48; // mapped cleanly to ±48° visual tilt
+          const targetRotZ = THREE.MathUtils.degToRad(tiltDeg);
+          this.stPanelPivot.rotation.z = THREE.MathUtils.lerp(this.stPanelPivot.rotation.z, targetRotZ, Math.min(1, dt * 10));
+        }
+
+        // Update LDR dome glow to reflect live illumination
+        if (this.stLdrLeftMat) {
+          this.stLdrLeftMat.emissiveIntensity = 0.2 + (leftLight / 1023) * 1.6;
+        }
+        if (this.stLdrRightMat) {
+          this.stLdrRightMat.emissiveIntensity = 0.2 + (rightLight / 1023) * 1.6;
+        }
+
+        // Alignment efficiency & simulated power output
+        const alignment = Math.max(0, 1 - Math.abs(sunAngleDeg - servoAngle) / 70);
+        const efficiencyPct = Math.round(alignment * 100);
+        const watts = Number((alignment * 12.0).toFixed(1));
+        const volts = Number((alignment * 5.2).toFixed(2));
+
+        // Shift efficiency strip color: Red/Amber (misaligned) → Emerald/Cyan (aligned)
+        if (this.stEffStripMat) {
+          const stripColor =
+            efficiencyPct >= 82
+              ? 0x10b981 // emerald
+              : efficiencyPct >= 52
+                ? 0xf59e0b // amber
+                : 0xef4444; // red
+          this.stEffStripMat.color.setHex(stripColor);
+          this.stEffStripMat.emissive.setHex(stripColor);
+          this.stEffStripMat.emissiveIntensity = 0.65 + alignment * 1.5;
+        }
+
+        // Update pedestal readout CanvasTexture when values change
+        const plateKey = `${sunAngleDeg}|${servoAngle}|${efficiencyPct}|${watts}`;
+        if (this.stPlateCtx && this.stPlateTex && plateKey !== this.stLastPlateKey) {
+          this.stLastPlateKey = plateKey;
+          const ctx = this.stPlateCtx;
+          ctx.fillStyle = '#04121a';
+          ctx.fillRect(0, 0, 512, 160);
+          ctx.strokeStyle = efficiencyPct >= 82 ? '#10b981' : efficiencyPct >= 52 ? '#f59e0b' : '#ef4444';
+          ctx.lineWidth = 5;
+          ctx.strokeRect(8, 8, 496, 144);
+
+          ctx.fillStyle = '#94a3b8';
+          ctx.font = 'bold 20px monospace';
+          ctx.fillText(`SUN ${sunAngleDeg}°   PANEL ${servoAngle}°`, 28, 46);
+
+          ctx.fillStyle = efficiencyPct >= 82 ? '#34d399' : efficiencyPct >= 52 ? '#fbbf24' : '#f87171';
+          ctx.font = 'bold 42px monospace';
+          ctx.fillText(`${watts.toFixed(1)}W  ${volts.toFixed(1)}V`, 28, 102);
+
+          ctx.fillStyle = '#38bdf8';
+          ctx.font = 'bold 26px monospace';
+          ctx.fillText(`EFF ${efficiencyPct}%`, 340, 102);
+
+          // Mini progress bar
+          ctx.fillStyle = '#1e293b';
+          ctx.fillRect(28, 120, 456, 18);
+          ctx.fillStyle = efficiencyPct >= 82 ? '#10b981' : efficiencyPct >= 52 ? '#f59e0b' : '#ef4444';
+          ctx.fillRect(28, 120, Math.round(4.56 * efficiencyPct), 18);
+
+          this.stPlateTex.needsUpdate = true;
+        }
+
+        return {
+          projectId: this.activeProjectId,
+          primaryLabel: 'Output',
+          primaryValue: `${watts.toFixed(1)}W · ${volts.toFixed(1)}V`,
+          secondaryLabel: 'Efficiency',
+          secondaryValue: `${efficiencyPct}% (${servoAngle}°)`,
+          solarTracker: {
+            sunAngle: sunAngleDeg,
+            panelAngle: servoAngle,
+            efficiency: efficiencyPct,
+            watts,
+            volts,
+            leftLight,
+            rightLight,
+          },
+        };
+      }
+
+      case 'ultrasonic-radar-scanner': {
+        const rawServo = isRunning
+          ? (getState('servo_radar').servoAngle ?? pinStates.D9.activeServoAngle ?? this.rdTurretAngleDeg)
+          : (getState('servo_radar').servoAngle ?? 90);
+        const targetAngle = Math.max(15, Math.min(165, rawServo));
+        this.rdTurretAngleDeg = THREE.MathUtils.lerp(this.rdTurretAngleDeg, targetAngle, Math.min(1, dt * 14));
+
+        if (this.rdTurretPivot) {
+          this.rdTurretPivot.rotation.y = THREE.MathUtils.degToRad(this.rdTurretAngleDeg) - Math.PI / 2;
+        }
+
+        const liveDistCm = this.getRadarDistanceCm(this.rdTurretAngleDeg);
+        const hasTarget = liveDistCm <= this.rdMaxCm;
+        const isAlert = hasTarget && liveDistCm < 25;
+
+        // Sweep cone & status LED color feedback
+        const coneHex = isAlert ? 0xef4444 : hasTarget ? 0xf59e0b : 0x10b981;
+        const edgeHex = isAlert ? 0xf87171 : hasTarget ? 0xfbbf24 : 0x34d399;
+        if (this.rdSweepConeMat) {
+          this.rdSweepConeMat.color.setHex(coneHex);
+          this.rdSweepConeMat.opacity = isAlert ? 0.36 + 0.14 * Math.sin(elapsed * 18) : hasTarget ? 0.30 : 0.22;
+        }
+        if (this.rdSweepEdgeMat) {
+          this.rdSweepEdgeMat.color.setHex(edgeHex);
+        }
+        if (this.rdStatusLedMat) {
+          const ledOn = isRunning ? (isAlert ? 1.8 : 0.9) : 0.25;
+          this.rdStatusLedMat.color.setHex(isAlert ? 0xef4444 : 0x22c55e);
+          this.rdStatusLedMat.emissive.setHex(isAlert ? 0xef4444 : 0x22c55e);
+          this.rdStatusLedMat.emissiveIntensity = ledOn;
+        }
+
+        // Age existing 3D blips & HUD blip map
+        for (const b of this.rdBlipMeshes) {
+          if (!b.active) continue;
+          b.age += dt;
+          if (b.age >= this.rdBlipLifetime) {
+            b.active = false;
+            b.mesh.visible = false;
+            b.mat.opacity = 0;
+          } else {
+            const fade = 1 - b.age / this.rdBlipLifetime;
+            b.mat.opacity = fade * 0.92;
+            const s = 0.8 + (1 - fade) * 0.55;
+            b.mesh.scale.set(s, s, s);
+          }
+        }
+        for (const [bucket, blip] of this.rdBlipData.entries()) {
+          blip.age += dt;
+          if (blip.age >= this.rdBlipLifetime) {
+            this.rdBlipData.delete(bucket);
+          }
+        }
+
+        // Spawn/refresh blip when beam hits a target inside range
+        const bucket = Math.round(this.rdTurretAngleDeg / 4) * 4;
+        if (isRunning && hasTarget && bucket !== this.rdLastSampleBucket) {
+          this.rdLastSampleBucket = bucket;
+          const r = (liveDistCm / this.rdMaxCm) * this.rdMaxRadius;
+          const rad = THREE.MathUtils.degToRad(this.rdTurretAngleDeg);
+          const bx = Math.cos(rad) * r;
+          const bz = this.rdOriginZ - Math.sin(rad) * r;
+
+          const slot = this.rdBlipMeshes.find((m) => !m.active) ?? this.rdBlipMeshes.reduce((oldest, curr) => (curr.age > oldest.age ? curr : oldest));
+          slot.active = true;
+          slot.age = 0;
+          slot.mesh.visible = true;
+          slot.mesh.position.set(bx, this.rdDeckY + 0.09, bz);
+          slot.mat.color.setHex(isAlert ? 0xef4444 : 0x34d399);
+          slot.mat.opacity = 1;
+          slot.mesh.scale.set(1, 1, 1);
+
+          this.rdBlipData.set(bucket, {
+            angleDeg: Math.round(this.rdTurretAngleDeg),
+            distanceCm: liveDistCm,
+            age: 0,
+            alert: isAlert,
+          });
+        } else if (!hasTarget) {
+          this.rdLastSampleBucket = -999;
+        }
+
+        // Highlight target rims softly when illuminated by sweep cone
+        const cmPerUnit = this.rdMaxCm / this.rdMaxRadius;
+        for (const t of this.rdTargets) {
+          const hit = Math.abs(t.angleDeg - this.rdTurretAngleDeg) <= this.rdBeamHalfAngleDeg;
+          t.rimMat.emissiveIntensity = hit ? 2.1 : 0.75;
+        }
+
+        const status: 'CLEAR' | 'LOCKED' | 'ALERT' = isAlert ? 'ALERT' : hasTarget ? 'LOCKED' : 'CLEAR';
+        const displayDist = hasTarget ? `${liveDistCm} cm` : 'CLEAR';
+
+        return {
+          projectId: this.activeProjectId,
+          primaryLabel: 'Angle / Echo',
+          primaryValue: `${Math.round(this.rdTurretAngleDeg)}° · ${displayDist}`,
+          secondaryLabel: 'Status',
+          secondaryValue: status === 'ALERT' ? 'PROXIMITY ALERT' : status,
+          radarScanner: {
+            angleDeg: Math.round(this.rdTurretAngleDeg),
+            distanceCm: liveDistCm,
+            status,
+            blips: Array.from(this.rdBlipData.values()),
+            targets: this.rdTargets.map((t) => ({
+              angleDeg: Math.round(t.angleDeg),
+              distanceCm: Math.max(4, Math.min(70, Math.round(t.radius * cmPerUnit - 2.2))),
+            })),
+          },
+        };
+      }
+
+      case 'reaction-time-game': {
+        const waitBright = Math.max(0, Math.min(1, getState('led_wait').brightness ?? 0));
+        const goBright = Math.max(0, Math.min(1, getState('led_go').brightness ?? 0));
+        const pressed = Boolean(getState('btn_react').pressed);
+
+        // Sync beacon glass domes & point lights to actual circuit LED brightness
+        if (this.rgWaitMat) {
+          const waitActive = waitBright > 0.1 || this.rgPhase === 'WAIT' || this.rgPhase === 'FOUL';
+          this.rgWaitMat.emissiveIntensity = waitActive
+            ? 2.2 + 0.45 * Math.sin(elapsed * 12)
+            : 0.1;
+          this.rgWaitMat.color.setHex(waitActive ? 0xf87171 : 0x7f1d1d);
+        }
+        if (this.rgWaitLight) {
+          this.rgWaitLight.intensity = waitBright > 0.1 || this.rgPhase === 'WAIT' ? 2.8 : 0;
+        }
+        if (this.rgGoMat) {
+          const goActive = goBright > 0.1 || this.rgPhase === 'GO';
+          this.rgGoMat.emissiveIntensity = goActive ? 2.8 : 0.1;
+          this.rgGoMat.color.setHex(goActive ? 0x34d399 : 0x064e3b);
+        }
+        if (this.rgGoLight) {
+          this.rgGoLight.intensity = goBright > 0.1 || this.rgPhase === 'GO' ? 3.5 : 0;
+        }
+
+        // Springy tactile dome press animation
+        const targetY = pressed ? this.rgButtonBaseY - 0.2 : this.rgButtonBaseY;
+        this.rgButtonCurrentY = THREE.MathUtils.lerp(this.rgButtonCurrentY, targetY, Math.min(1, dt * 28));
+        if (this.rgButtonDome) {
+          this.rgButtonDome.position.y = this.rgButtonCurrentY;
+        }
+        if (this.rgButtonMat) {
+          if (this.rgPhase === 'GO') {
+            this.rgButtonMat.color.setHex(0x10b981);
+            this.rgButtonMat.emissive.setHex(0x34d399);
+            this.rgButtonMat.emissiveIntensity = 1.35 + 0.35 * Math.sin(elapsed * 14);
+          } else if (this.rgPhase === 'WAIT') {
+            this.rgButtonMat.color.setHex(0xbe123c);
+            this.rgButtonMat.emissive.setHex(0xf43f5e);
+            this.rgButtonMat.emissiveIntensity = 0.55;
+          } else if (this.rgPhase === 'FOUL') {
+            this.rgButtonMat.color.setHex(0xef4444);
+            this.rgButtonMat.emissive.setHex(0xf87171);
+            this.rgButtonMat.emissiveIntensity = 1.2;
+          } else if (this.rgPhase === 'RESULT' && this.rgIsNewBest) {
+            this.rgButtonMat.color.setHex(0x06b6d4);
+            this.rgButtonMat.emissive.setHex(0x22d3ee);
+            this.rgButtonMat.emissiveIntensity = 1.2;
+          } else {
+            this.rgButtonMat.color.setHex(0x06b6d4);
+            this.rgButtonMat.emissive.setHex(0x0891b2);
+            this.rgButtonMat.emissiveIntensity = pressed ? 1.1 : 0.55;
+          }
+        }
+
+        // Ambient reflex pulse ring + side neon accent strips
+        this.rgPulseFlash = Math.max(0, this.rgPulseFlash - dt * 2.2);
+        const accentHex =
+          this.rgPhase === 'GO'
+            ? 0x10b981
+            : this.rgPhase === 'WAIT' || this.rgPhase === 'FOUL'
+              ? 0xf43f5e
+              : this.rgPhase === 'RESULT' && this.rgIsNewBest
+                ? 0x22d3ee
+                : 0x06b6d4;
+        if (this.rgFloorRingMat) {
+          this.rgFloorRingMat.color.setHex(accentHex);
+          this.rgFloorRingMat.opacity = 0.24 + this.rgPulseFlash * 0.55 + (this.rgPhase === 'GO' ? 0.22 * Math.sin(elapsed * 14) : 0);
+        }
+        if (this.rgSideAccentMat) {
+          this.rgSideAccentMat.color.setHex(accentHex);
+          this.rgSideAccentMat.emissive.setHex(accentHex);
+          this.rgSideAccentMat.emissiveIntensity = 0.7 + this.rgPulseFlash * 1.4;
+        }
+
+        // Update digital scoreboard canvas texture only when state changes
+        this.drawReactionScreen(this.rgPhase, this.rgLastMs, this.rgBestMs, this.rgIsNewBest);
+
+        const tierLabel = this.getReactionTierLabel(this.rgLastMs);
+        return {
+          projectId: this.activeProjectId,
+          primaryLabel: 'Reaction',
+          primaryValue: this.rgLastMs !== null ? `${this.rgLastMs} ms` : this.rgPhase,
+          secondaryLabel: 'Best',
+          secondaryValue: this.rgBestMs !== null ? `${this.rgBestMs} ms` : '-- ms',
+          reactionGame: {
+            phase: this.rgPhase,
+            lastMs: this.rgLastMs,
+            bestMs: this.rgBestMs,
+            isNewBest: this.rgIsNewBest,
+            tierLabel,
+          },
+        };
       }
 
       default:
