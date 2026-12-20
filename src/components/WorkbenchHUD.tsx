@@ -71,7 +71,12 @@ import {
   SerialEntry,
   SyntaxErrorInfo,
 } from '../types/circuit';
-import { CodeEditorDrawer, SerialMonitorView } from './CodeEditorDrawer';
+const CodeEditorDrawer = React.lazy(() =>
+  import('./CodeEditorDrawer').then((m) => ({ default: m.CodeEditorDrawer }))
+);
+const SerialMonitorView = React.lazy(() =>
+  import('./CodeEditorDrawer').then((m) => ({ default: m.SerialMonitorView }))
+);
 import { OscilloscopeCard } from './OscilloscopeCard';
 import { MicroQuizCard } from './MicroQuizCard';
 import {
@@ -1780,28 +1785,36 @@ export const WorkbenchHUD: React.FC<WorkbenchHUDProps> = (props) => {
 
               {/* TAB 2: CODE (BLOCKS + C++) */}
               {activeTab === 'code' && (
-                <CodeEditorDrawer
-                  mode={codeMode}
-                  onModeChange={onCodeModeChange}
-                  blocks={blocks}
-                  onBlocksChange={onBlocksChange}
-                  code={code}
-                  onCodeChange={onCodeChange}
-                  syntaxErrors={syntaxErrors}
-                  isRunning={isRunning}
-                  debugState={debugState}
-                  breakpoints={breakpoints}
-                  onToggleBreakpoint={onToggleBreakpoint}
-                  onClearBreakpoints={onClearBreakpoints}
-                  executionSpeed={executionSpeed}
-                  onExecutionSpeedChange={onExecutionSpeedChange}
-                  onPauseResume={onPauseResume}
-                  onStepOver={onStepOver}
-                  onHighlightPins={onHighlightCodePins}
-                  highlightedCodeLines={highlightedCodeLines}
-                  linkedComponentInfo={linkedComponentInfo}
-                  jumpToLineSignal={jumpToLineSignal}
-                />
+                <React.Suspense
+                  fallback={
+                    <div className="h-full flex items-center justify-center text-xs text-slate-400">
+                      Loading Code Editor…
+                    </div>
+                  }
+                >
+                  <CodeEditorDrawer
+                    mode={codeMode}
+                    onModeChange={onCodeModeChange}
+                    blocks={blocks}
+                    onBlocksChange={onBlocksChange}
+                    code={code}
+                    onCodeChange={onCodeChange}
+                    syntaxErrors={syntaxErrors}
+                    isRunning={isRunning}
+                    debugState={debugState}
+                    breakpoints={breakpoints}
+                    onToggleBreakpoint={onToggleBreakpoint}
+                    onClearBreakpoints={onClearBreakpoints}
+                    executionSpeed={executionSpeed}
+                    onExecutionSpeedChange={onExecutionSpeedChange}
+                    onPauseResume={onPauseResume}
+                    onStepOver={onStepOver}
+                    onHighlightPins={onHighlightCodePins}
+                    highlightedCodeLines={highlightedCodeLines}
+                    linkedComponentInfo={linkedComponentInfo}
+                    jumpToLineSignal={jumpToLineSignal}
+                  />
+                </React.Suspense>
               )}
 
               {/* TAB 2B: LEARN GUIDE (MICRO-QUIZ + HOW IT WORKS + WIRING TABLE) */}
@@ -1889,12 +1902,20 @@ export const WorkbenchHUD: React.FC<WorkbenchHUDProps> = (props) => {
 
               {/* TAB 3: SERIAL MONITOR */}
               {activeTab === 'serial' && (
-                <SerialMonitorView
-                  logs={serialLogs}
-                  onClear={onClearSerial}
-                  onSendCommand={onSendSerial}
-                  isRunning={isRunning}
-                />
+                <React.Suspense
+                  fallback={
+                    <div className="h-full flex items-center justify-center text-xs text-slate-400">
+                      Loading Serial Monitor…
+                    </div>
+                  }
+                >
+                  <SerialMonitorView
+                    logs={serialLogs}
+                    onClear={onClearSerial}
+                    onSendCommand={onSendSerial}
+                    isRunning={isRunning}
+                  />
+                </React.Suspense>
               )}
 
               {/* TAB 4: LIVE PINOUT MAP */}
@@ -1968,7 +1989,7 @@ export const WorkbenchHUD: React.FC<WorkbenchHUDProps> = (props) => {
 
       {/* ─── CHALLENGE VICTORY 3-STAR MODAL + CONFETTI ───────────────────── */}
       {challengeCompleteModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/88 md:backdrop-blur-sm p-4">
           {/* Procedural Confetti Pieces */}
           <div className="fixed inset-0 pointer-events-none overflow-hidden">
             {Array.from({ length: 28 }).map((_, i) => (
@@ -2047,7 +2068,7 @@ export const WorkbenchHUD: React.FC<WorkbenchHUDProps> = (props) => {
       {/* ─── SHAREABLE 3D CIRCUIT SNAPSHOT MODAL ─────────────────────────── */}
       {shareCardUrl && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-md p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 md:backdrop-blur-sm p-4"
           onClick={onCloseShareModal}
         >
           <div
@@ -2109,7 +2130,7 @@ export const WorkbenchHUD: React.FC<WorkbenchHUDProps> = (props) => {
       {/* ─── COMPONENT DATASHEET & SAMPLE CODE MODAL (?) ─────────────────── */}
       {activePartGuide && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 md:backdrop-blur-sm p-4"
           onClick={() => setActivePartGuide(null)}
         >
           <div

@@ -9,7 +9,7 @@
  * - WorkbenchHUD (mobile-first glassmorphic UI, 5 robotics projects, Challenge Mode, localStorage save)
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Maximize2, Smartphone } from 'lucide-react';
 import {
   ArduinoPinId,
@@ -30,13 +30,18 @@ import {
 import { ROBOTICS_PROJECTS, SANDBOX_PROJECT } from './data/ProjectsData';
 import {
   ACHIEVEMENT_BADGES,
+  getEngineerRank,
   PROJECT_QUIZZES,
   QUIZ_XP_REWARD,
   QuizScoreRecord,
 } from './data/GamificationData';
 import { RoboticsProject } from './types/circuit';
-import { getEngineerRank, ProjectHubModal } from './components/ProjectHubModal';
-import { RankBadgesModal } from './components/RankBadgesModal';
+const ProjectHubModal = lazy(() =>
+  import('./components/ProjectHubModal').then((m) => ({ default: m.ProjectHubModal }))
+);
+const RankBadgesModal = lazy(() =>
+  import('./components/RankBadgesModal').then((m) => ({ default: m.RankBadgesModal }))
+);
 import {
   createInitialPinStates,
   getAutoWireColor,
@@ -62,7 +67,10 @@ import {
   getComponentArduinoPins,
 } from './utils/CodePinMapper';
 import { NativeBridge } from './utils/NativeBridge';
-import { ProUpgradeModal, type RewardGateContext } from './components/ProUpgradeModal';
+import type { RewardGateContext } from './components/ProUpgradeModal';
+const ProUpgradeModal = lazy(() =>
+  import('./components/ProUpgradeModal').then((m) => ({ default: m.ProUpgradeModal }))
+);
 import { monetizationService, type MonetizationState } from './utils/MonetizationService';
 
 const STORAGE_KEY = 'arduinolab3d_saved_v1';
@@ -341,7 +349,11 @@ export default function App() {
   const [tutorialStep, setTutorialStep] = useState<number>(0);
   const [performanceMode, setPerformanceMode] = useState<boolean>(() => {
     try {
-      return localStorage.getItem(PERF_MODE_KEY) === 'true';
+      const saved = localStorage.getItem(PERF_MODE_KEY);
+      if (saved !== null) return saved === 'true';
+      const cores = navigator.hardwareConcurrency ?? 8;
+      const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8;
+      return cores <= 4 || mem <= 4;
     } catch {
       return false;
     }
@@ -1098,6 +1110,26 @@ export default function App() {
   drawerOpenRef.current = drawerOpen;
   const lastBackTapRef = useRef<number>(0);
 
+  // Just-in-time AdMob preloads (high show rate, zero wasted cold-start requests)
+  useEffect(() => {
+    if (projectHubOpen && !monetization.isPro) {
+      monetizationService.prepareRewardedOnIntent();
+      monetizationService.prepareInterstitialOnIntent();
+    }
+  }, [projectHubOpen, monetization.isPro]);
+
+  useEffect(() => {
+    if (shareCardUrl && !monetization.adsRemoved) {
+      monetizationService.prepareInterstitialOnIntent();
+    }
+  }, [shareCardUrl, monetization.adsRemoved]);
+
+  useEffect(() => {
+    if (drawerOpen && activeTab === 'learn' && !monetization.adsRemoved) {
+      monetizationService.prepareInterstitialOnIntent();
+    }
+  }, [drawerOpen, activeTab, monetization.adsRemoved]);
+
   useEffect(() => {
     NativeBridge.configureStatusBar();
     const unsubMonetization = monetizationService.subscribe((next) => {
@@ -1339,9 +1371,18 @@ export default function App() {
     };
   }, [activeProjectId, handleReactionButtonPress]);
 
-  // ─── Real-Time Electrical Solver Loop (30 Hz) ─────────────────────────────
+  // ─── Real-Time Electrical Solver Loop (20 Hz 3D/audio, ~5 Hz dirty-checked React UI) ───
   useEffect(() => {
+    let uiTick = 0;
+    let lastRunning = isRunningRef.current;
+    let lastPinSig = '';
+    let lastStageSig = '';
+    let lastRoverSig = '';
+    let lastMeterSig = '';
+
     const interval = window.setInterval(() => {
+      if (document.hidden) return;
+
       const result = solveCircuit(componentsRef.current, wiresRef.current, {
         pins: pinStatesRef.current,
         lcdLines: lcdLinesRef.current,
@@ -1354,6 +1395,12 @@ export default function App() {
       pinInputsRef.current = result.pinInputs;
       getDhtRef.current = result.getDhtReading;
       workbenchRef.current?.updatePinStates(pinStatesRef.current);
+
+      const runningChanged = isRunningRef.current !== lastRunning;
+      lastRunning = isRunningRef.current;
+      const shouldUpdateUi = runningChanged || uiTick % 4 === 0;
+      uiTick++;
+
       if (stageModeRef.current && workbenchRef.current) {
         if (activeProjectIdRef.current === 'reaction-time-game') {
           const now = performance.now();
@@ -1397,7 +1444,14 @@ export default function App() {
             isNewBest: reactionNewBestRef.current,
           });
         }
-        setStageTelemetry(workbenchRef.current.getStageTelemetry());
+        if (shouldUpdateUi) {
+          const st = workbenchRef.current.getStageTelemetry();
+          const stageSig = `${st.projectId}|${st.primaryLabel}|${st.primaryValue}|${st.secondaryLabel}|${st.secondaryValue}|${st.solarTracker ? `${st.solarTracker.sunAngle}:${st.solarTracker.panelAngle}:${st.solarTracker.efficiency}` : ''}|${st.radarScanner ? `${st.radarScanner.angleDeg}:${st.radarScanner.distanceCm}:${st.radarScanner.status}:${st.radarScanner.blips.length}` : ''}|${st.reactionGame ? `${st.reactionGame.phase}:${st.reactionGame.lastMs}:${st.reactionGame.bestMs}` : ''}`;
+          if (stageSig !== lastStageSig) {
+            lastStageSig = stageSig;
+            setStageTelemetry(st);
+          }
+        }
       }
       if (roverArenaModeRef.current && workbenchRef.current) {
         getUltrasonicRef.current = () => workbenchRef.current?.getRoverUltrasonicCm() ?? 400;
@@ -1405,7 +1459,14 @@ export default function App() {
           result.roverWheelSpeeds.left,
           result.roverWheelSpeeds.right
         );
-        setRoverTelemetry(workbenchRef.current.getRoverTelemetry());
+        if (shouldUpdateUi) {
+          const rt = workbenchRef.current.getRoverTelemetry();
+          const roverSig = `${rt.distanceCm}|${rt.leftSpeed}|${rt.rightSpeed}|${rt.x.toFixed(1)}|${rt.z.toFixed(1)}|${rt.headingDeg}`;
+          if (roverSig !== lastRoverSig) {
+            lastRoverSig = roverSig;
+            setRoverTelemetry(rt);
+          }
+        }
       } else if (stageModeRef.current && activeProjectIdRef.current === 'ultrasonic-radar-scanner' && workbenchRef.current) {
         getUltrasonicRef.current = () => workbenchRef.current?.getRadarUltrasonicCm() ?? 120;
       } else {
@@ -1484,18 +1545,36 @@ export default function App() {
         isRunningRef.current
       );
 
-      // Update Pinout Map UI snapshot (~6 Hz throttle via every 5th tick or directly)
-      setPinStates({ ...pinStatesRef.current });
+      // Update Pinout Map UI snapshot (~5 Hz throttle + dirty check)
+      if (shouldUpdateUi) {
+        let pinSig = '';
+        const ps = pinStatesRef.current;
+        for (const k in ps) {
+          const p = ps[k as ArduinoPinId];
+          pinSig += `${k}:${p.mode}:${p.digitalValue}:${p.pwmValue ?? ''}:${p.analogValue}:${p.activeServoAngle ?? ''}:${p.activeToneFreq ?? ''}|`;
+        }
+        if (pinSig !== lastPinSig) {
+          lastPinSig = pinSig;
+          setPinStates({ ...ps });
+        }
+      }
 
       // Update Virtual Multimeter & Oscilloscope differential reading
       if (redProbeRef.current && blackProbeRef.current) {
         const reading = result.measureProbes(redProbeRef.current.ref, blackProbeRef.current.ref);
-        setMultimeterReading(reading);
+        if (shouldUpdateUi) {
+          const meterSig = `${redProbeRef.current.ref}|${blackProbeRef.current.ref}|${reading.voltageDiff.toFixed(2)}|${reading.redVoltage.toFixed(2)}|${reading.blackVoltage.toFixed(2)}|${reading.continuity ? 1 : 0}|${reading.resistanceOhms ?? ''}|${reading.signalKind}|${reading.pwmDuty ?? ''}|${reading.frequencyHz ?? ''}`;
+          if (meterSig !== lastMeterSig) {
+            lastMeterSig = meterSig;
+            setMultimeterReading(reading);
+          }
+        }
         if (reading.continuity && !wasContinuityRef.current) {
           audioSynth.playContinuityBeep();
         }
         wasContinuityRef.current = reading.continuity;
       } else {
+        lastMeterSig = '';
         wasContinuityRef.current = false;
       }
     }, 50);
@@ -2491,48 +2570,56 @@ export default function App() {
         }}
       />
 
-      <ProjectHubModal
-        open={projectHubOpen}
-        onClose={() => setProjectHubOpen(false)}
-        projects={ROBOTICS_PROJECTS}
-        sandboxProject={SANDBOX_PROJECT}
-        activeProjectId={activeProject.id}
-        challengeMode={challengeMode}
-        completedChallenges={completedChallenges}
-        projectStars={projectStars}
-        xpTotal={xpTotal}
-        rank={engineerRank}
-        onSelectProject={handleSelectProject}
-        isPro={monetization.isPro}
-        isProjectUnlocked={(pid, diff) => monetizationService.isProjectUnlocked(pid, diff)}
-        onOpenProModal={() => {
-          setRewardGate(null);
-          setProModalOpen(true);
-        }}
-      />
+      <Suspense fallback={null}>
+        {projectHubOpen && (
+          <ProjectHubModal
+            open={projectHubOpen}
+            onClose={() => setProjectHubOpen(false)}
+            projects={ROBOTICS_PROJECTS}
+            sandboxProject={SANDBOX_PROJECT}
+            activeProjectId={activeProject.id}
+            challengeMode={challengeMode}
+            completedChallenges={completedChallenges}
+            projectStars={projectStars}
+            xpTotal={xpTotal}
+            rank={engineerRank}
+            onSelectProject={handleSelectProject}
+            isPro={monetization.isPro}
+            isProjectUnlocked={(pid, diff) => monetizationService.isProjectUnlocked(pid, diff)}
+            onOpenProModal={() => {
+              setRewardGate(null);
+              setProModalOpen(true);
+            }}
+          />
+        )}
 
-      <ProUpgradeModal
-        open={proModalOpen}
-        onClose={() => {
-          setProModalOpen(false);
-          setRewardGate(null);
-        }}
-        monetization={monetization}
-        gateContext={rewardGate}
-      />
+        {proModalOpen && (
+          <ProUpgradeModal
+            open={proModalOpen}
+            onClose={() => {
+              setProModalOpen(false);
+              setRewardGate(null);
+            }}
+            monetization={monetization}
+            gateContext={rewardGate}
+          />
+        )}
 
-      <RankBadgesModal
-        open={rankModalOpen}
-        onClose={() => setRankModalOpen(false)}
-        xpTotal={xpTotal}
-        unlockedBadgeIds={unlockedBadges}
-        completedChallengesCount={completedChallenges.size}
-        totalProjectsCount={ROBOTICS_PROJECTS.length}
-        quizzesPassedCount={
-          Object.values(completedQuizzes).filter((q) => q.bestScore >= q.total && q.total > 0).length
-        }
-        totalQuizzesCount={Object.keys(PROJECT_QUIZZES).length}
-      />
+        {rankModalOpen && (
+          <RankBadgesModal
+            open={rankModalOpen}
+            onClose={() => setRankModalOpen(false)}
+            xpTotal={xpTotal}
+            unlockedBadgeIds={unlockedBadges}
+            completedChallengesCount={completedChallenges.size}
+            totalProjectsCount={ROBOTICS_PROJECTS.length}
+            quizzesPassedCount={
+              Object.values(completedQuizzes).filter((q) => q.bestScore >= q.total && q.total > 0).length
+            }
+            totalQuizzesCount={Object.keys(PROJECT_QUIZZES).length}
+          />
+        )}
+      </Suspense>
 
       <TutorialOverlay
         active={tutorialActive}

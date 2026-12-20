@@ -5,7 +5,7 @@
  */
 
 import * as THREE from 'three';
-import { PinAnchor } from './ArduinoBoardMesh';
+import { PIN_HIT_LAYER, PinAnchor } from './ArduinoBoardMesh';
 
 export interface BreadboardMetrics {
   width: number;
@@ -99,6 +99,7 @@ export function createBreadboardMesh(): BreadboardRig {
 
     const hitMesh = new THREE.Mesh(hitGeo, hitMat);
     hitMesh.position.set(x, boardH + 0.09, z);
+    hitMesh.layers.set(PIN_HIT_LAYER);
     hitMesh.userData = {
       interactType: 'pin',
       pinRef,

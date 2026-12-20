@@ -1313,6 +1313,10 @@ export const SerialMonitorView: React.FC<SerialMonitorProps> = ({
         ctx.stroke();
       }
 
+      if (document.hidden) {
+        rafId = requestAnimationFrame(draw);
+        return;
+      }
       const samples = plotSamplesRef.current;
       const activeChannels = channelsRef.current;
 

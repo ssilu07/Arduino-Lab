@@ -8,7 +8,7 @@
  * - Restore Purchases button (Google Play Billing)
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Activity,
   Bot,
@@ -83,6 +83,13 @@ export const ProUpgradeModal: React.FC<ProUpgradeModalProps> = ({
 }) => {
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  // Just-in-time rewarded preload ONLY when user opens the gate modal (boosts AdMob Show Rate)
+  useEffect(() => {
+    if (open && gateContext && !monetization.isPro) {
+      monetizationService.prepareRewardedOnIntent();
+    }
+  }, [open, gateContext, monetization.isPro]);
 
   if (!open) return null;
 
@@ -170,7 +177,7 @@ export const ProUpgradeModal: React.FC<ProUpgradeModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-3 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/92 p-3 md:backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-label="ArduinoLab 3D PRO Store"
@@ -355,9 +362,21 @@ export const ProUpgradeModal: React.FC<ProUpgradeModalProps> = ({
             <RefreshCw className={`h-3 w-3 ${busyAction === 'restore' ? 'animate-spin' : ''}`} />
             Restore Purchases
           </button>
-          <span className="text-[10px] text-slate-500">
-            {monetization.isNative ? 'Google Play Billing' : 'Web Preview Mode'}
-          </span>
+          <div className="flex items-center gap-3">
+            {monetization.privacyOptionsRequired && (
+              <button
+                type="button"
+                disabled={busyAction !== null}
+                onClick={() => monetizationService.showPrivacyOptionsForm().catch(() => {})}
+                className="text-[10px] font-semibold text-slate-400 underline underline-offset-2 transition hover:text-cyan-300 disabled:opacity-50"
+              >
+                Privacy Choices
+              </button>
+            )}
+            <span className="text-[10px] text-slate-500">
+              {monetization.isNative ? 'Google Play Billing' : 'Web Preview Mode'}
+            </span>
+          </div>
         </div>
       </div>
     </div>

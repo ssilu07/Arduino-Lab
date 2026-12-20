@@ -17,7 +17,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { ArduinoPinId, CircuitComponent, JumperWire, PinElectricalState, PinRef, Vec3 } from '../types/circuit';
 import { getBreadboardStripHint, getConnectedNet } from '../engine/CircuitGraph';
-import { ArduinoBoardRig, createArduinoBoardMesh, PinAnchor } from './ArduinoBoardMesh';
+import { ArduinoBoardRig, createArduinoBoardMesh, PIN_HIT_LAYER, PinAnchor } from './ArduinoBoardMesh';
 import { BreadboardRig, createBreadboardMesh } from './BreadboardMesh';
 import { Component3DRig, createComponent3D } from './Components3D';
 import { ProjectStage3D, ReactionPhase, StageTelemetry } from './ProjectStage3D';
@@ -79,6 +79,11 @@ export class ThreeWorkbench {
   private raycaster = new THREE.Raycaster();
   private pointer = new THREE.Vector2();
   private groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  private scratchVecA = new THREE.Vector3();
+  private scratchShake = new THREE.Vector3();
+  private lastHoverKey: string | null = null;
+  private lastHoverX = -999;
+  private lastHoverY = -999;
 
   // Glowing hover, pending-wire & breadboard snap rings
   private hoverRing: THREE.Mesh;
@@ -218,7 +223,9 @@ export class ThreeWorkbench {
       powerPreference: 'high-performance',
     });
     this.renderer.setSize(width, height);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    const maxInitDpr = width < 768 ? 1.5 : 2;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxInitDpr));
+    this.raycaster.layers.enable(PIN_HIT_LAYER);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -449,8 +456,40 @@ export class ThreeWorkbench {
 
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(this.container);
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
 
     this.animate();
+  }
+
+  private onVisibilityChange = (): void => {
+    if (this.disposed) return;
+    if (document.hidden) {
+      if (this.animFrameId) {
+        cancelAnimationFrame(this.animFrameId);
+        this.animFrameId = 0;
+      }
+    } else if (!this.animFrameId) {
+      this.clock.getDelta();
+      this.animate();
+    }
+  };
+
+  private emitHoverPin(info: { label: string; hint?: string; x: number; y: number } | null): void {
+    if (!info) {
+      if (this.lastHoverKey === null) return;
+      this.lastHoverKey = null;
+      this.lastHoverX = -999;
+      this.lastHoverY = -999;
+      this.callbacks.onHoverPinChange(null);
+      return;
+    }
+    const key = `${info.label}|${info.hint ?? ''}`;
+    const moved = Math.abs(info.x - this.lastHoverX) > 4 || Math.abs(info.y - this.lastHoverY) > 4;
+    if (key === this.lastHoverKey && !moved) return;
+    this.lastHoverKey = key;
+    this.lastHoverX = info.x;
+    this.lastHoverY = info.y;
+    this.callbacks.onHoverPinChange(info);
   }
 
   private onControlsStart = (): void => {
@@ -622,7 +661,8 @@ export class ThreeWorkbench {
    * - lowPower=false: DPR up to 2.0 + soft shadows enabled
    */
   public setPerformanceMode(lowPower: boolean): void {
-    const dpr = lowPower ? 1.0 : Math.min(window.devicePixelRatio || 1, 2.0);
+    const maxDpr = window.innerWidth < 768 ? 1.5 : 2.0;
+    const dpr = lowPower ? 1.0 : Math.min(window.devicePixelRatio || 1, maxDpr);
     this.renderer.setPixelRatio(dpr);
     this.renderer.shadowMap.enabled = !lowPower;
     this.keyLight.castShadow = !lowPower;
@@ -1382,7 +1422,7 @@ export class ThreeWorkbench {
       this.hoverRing.visible = true;
       const hint = this.xrayMode ? (getBreadboardStripHint(targetPinRef) ?? undefined) : undefined;
       this.applyXrayNetHighlight(targetPinRef);
-      this.callbacks.onHoverPinChange({ label: targetPinLabel, hint, x: e.clientX, y: e.clientY });
+      this.emitHoverPin({ label: targetPinLabel, hint, x: e.clientX, y: e.clientY });
       return;
     }
 
@@ -1574,7 +1614,7 @@ export class ThreeWorkbench {
         this.isDraggingComponent = true;
         this.renderer.domElement.style.cursor = 'grabbing';
         this.hoverRing.visible = false;
-        this.callbacks.onHoverPinChange(null);
+        this.emitHoverPin(null);
       }
 
       if (this.isDraggingComponent) {
@@ -1667,16 +1707,22 @@ export class ThreeWorkbench {
     }
 
     // 3. Active Drag-to-Wire or Pending Wire preview arch (snaps cleanly to hovered target pin!)
+    // On touch devices, skip hover raycasting completely when not actively wiring so orbiting stays 60 FPS.
+    if (e.pointerType === 'touch' && !this.wireDragActive && !this.pendingStartPin) {
+      if (this.hoverRing.visible) this.hoverRing.visible = false;
+      this.emitHoverPin(null);
+      return;
+    }
+
     const hits = this.raycaster.intersectObjects(this.getAllInteractiveMeshes(), false);
     const pinHit = hits.find((h) => h.object.userData.interactType === 'pin');
     let snappedPin: { pinRef: PinRef; pinLabel: string; worldPos: THREE.Vector3 } | null = null;
     if (pinHit) {
-      const wp = new THREE.Vector3();
-      pinHit.object.getWorldPosition(wp);
+      pinHit.object.getWorldPosition(this.scratchVecA);
       snappedPin = {
         pinRef: pinHit.object.userData.pinRef as PinRef,
         pinLabel: pinHit.object.userData.pinLabel as string,
-        worldPos: wp,
+        worldPos: this.scratchVecA,
       };
     } else if (this.wireDragActive || this.pendingStartPin || e.pointerType === 'touch') {
       snappedPin = this.findNearestPinInScreenSpace(
@@ -1692,12 +1738,9 @@ export class ThreeWorkbench {
       if (startPos) {
         if (snappedPin && snappedPin.pinRef !== activeWireStart) {
           this.wireManager.updatePreview(startPos, snappedPin.worldPos);
-        } else {
-          const hitPt = new THREE.Vector3();
-          if (this.raycaster.ray.intersectPlane(this.groundPlane, hitPt)) {
-            hitPt.y = 0.5;
-            this.wireManager.updatePreview(startPos, hitPt);
-          }
+        } else if (this.raycaster.ray.intersectPlane(this.groundPlane, this.scratchVecA)) {
+          this.scratchVecA.y = 0.5;
+          this.wireManager.updatePreview(startPos, this.scratchVecA);
         }
       }
     }
@@ -1709,7 +1752,7 @@ export class ThreeWorkbench {
       this.renderer.domElement.style.cursor = 'crosshair';
       const hint = this.xrayMode ? (getBreadboardStripHint(snappedPin.pinRef) ?? undefined) : undefined;
       this.applyXrayNetHighlight(snappedPin.pinRef);
-      this.callbacks.onHoverPinChange({
+      this.emitHoverPin({
         label: snappedPin.pinLabel,
         hint,
         x: e.clientX,
@@ -1725,7 +1768,7 @@ export class ThreeWorkbench {
       const interactiveHit = hits[0]?.object.userData.interactType;
       this.renderer.domElement.style.cursor =
         interactiveHit === 'component' ? 'grab' : interactiveHit ? 'pointer' : 'grab';
-      this.callbacks.onHoverPinChange(null);
+      this.emitHoverPin(null);
     }
   };
 
@@ -1847,7 +1890,7 @@ export class ThreeWorkbench {
         this.activePointerId = null;
       }
       this.hoverRing.visible = false;
-      this.callbacks.onHoverPinChange(null);
+      this.emitHoverPin(null);
 
       const dist = Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y);
       const tapThreshold = e.pointerType === 'touch' ? 18 : 10;
@@ -2094,23 +2137,24 @@ export class ThreeWorkbench {
     }
 
     // Trauma-based camera shake (visual offset only; restored immediately after render)
-    let shakeOffset: THREE.Vector3 | null = null;
+    let didShake = false;
     if (this.trauma > 0) {
       this.trauma = Math.max(0, this.trauma - 1.35 * dt);
       this.shakeTime += dt * 36;
       const shake = this.trauma * this.trauma;
-      shakeOffset = new THREE.Vector3(
+      this.scratchShake.set(
         0.28 * shake * Math.sin(this.shakeTime * 1.7),
         0.18 * shake * Math.sin(this.shakeTime * 2.3),
         0.22 * shake * Math.sin(this.shakeTime * 1.3)
       );
-      this.camera.position.add(shakeOffset);
+      this.camera.position.add(this.scratchShake);
+      didShake = true;
     }
 
     this.renderer.render(this.scene, this.camera);
 
-    if (shakeOffset) {
-      this.camera.position.sub(shakeOffset);
+    if (didShake) {
+      this.camera.position.sub(this.scratchShake);
     }
   };
 
@@ -2126,7 +2170,11 @@ export class ThreeWorkbench {
 
   public dispose(): void {
     this.disposed = true;
-    cancelAnimationFrame(this.animFrameId);
+    if (this.animFrameId) {
+      cancelAnimationFrame(this.animFrameId);
+      this.animFrameId = 0;
+    }
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
     this.resizeObserver.disconnect();
 
     const dom = this.renderer.domElement;

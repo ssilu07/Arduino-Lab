@@ -8,6 +8,8 @@
 import * as THREE from 'three';
 import { ArduinoPinId, PWM_PINS } from '../types/circuit';
 
+export const PIN_HIT_LAYER = 1;
+
 export interface PinAnchor {
   pinRef: string;
   label: string;
@@ -256,6 +258,7 @@ export function createArduinoBoardMesh(): ArduinoBoardRig {
       });
       const hitMesh = new THREE.Mesh(pinHitGeo, hitMat);
       hitMesh.position.set(x, boardH + 0.52, z);
+      hitMesh.layers.set(PIN_HIT_LAYER);
       hitMesh.userData = {
         interactType: 'pin',
         pinRef,

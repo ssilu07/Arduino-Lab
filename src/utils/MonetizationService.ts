@@ -11,6 +11,7 @@
 import { Capacitor } from '@capacitor/core';
 import {
   AdMob,
+  AdmobConsentStatus,
   BannerAdPluginEvents,
   BannerAdPosition,
   BannerAdSize,
@@ -44,7 +45,17 @@ const PROD_ANDROID_AD_IDS = {
 export const AD_CONFIG = {
   /** Uses Google Test IDs in dev/debug builds and real IDs in production release builds. */
   useTestAds: IS_DEBUG_BUILD,
-  interstitialCooldownMs: 90_000, // 90s minimum gap between interstitials
+  /** Minimum gap between interstitial ads (2.5 min keeps retention high & policy clean). */
+  interstitialCooldownMs: 150_000,
+  /** Never show an interstitial during the first 60s of a session. */
+  sessionGraceMs: 60_000,
+  /** Cap interstitials per session to protect UX and prevent ad fatigue. */
+  maxInterstitialsPerSession: 6,
+  /** AdMob preloaded full-screen ads expire after ~60 min; refresh after 55 min. */
+  adExpiryMs: 55 * 60 * 1000,
+  /** Base retry backoff after a failed load (doubles up to 180s). */
+  baseRetryBackoffMs: 15_000,
+  maxRetryBackoffMs: 180_000,
   android: IS_DEBUG_BUILD ? TEST_ANDROID_AD_IDS : PROD_ANDROID_AD_IDS,
   ios: {
     appId: 'ca-app-pub-3940256099942544~1458002511',
@@ -73,6 +84,7 @@ export interface MonetizationState {
   adsRemoved: boolean;
   bannerVisible: boolean;
   bannerHeightPx: number;
+  privacyOptionsRequired: boolean;
   proToolsTrialUntil: number;
   sessionUnlockedProjects: string[];
   unlockedHint3Projects: string[];
@@ -111,13 +123,31 @@ class MonetizationManager {
   private adsRemoved = false;
   private bannerVisible = false;
   private bannerHeightPx = 0;
+  private bannerLoading = false;
+  private privacyOptionsRequired = false;
+  private canRequestAds = true;
+  private adMobReady = false;
+  private sessionStartAt = Date.now();
   private proToolsTrialUntil = 0;
   private sessionUnlockedProjects = new Set<string>();
   private unlockedHint3Projects = new Set<string>();
   private products: Record<IapSku, StoreProductInfo> = { ...DEFAULT_PRODUCTS };
+
   private lastInterstitialAt = 0;
+  private interstitialShownCount = 0;
   private interstitialReady = false;
+  private interstitialLoadedAt = 0;
+  private interstitialLoading: Promise<void> | null = null;
+  private interstitialFailCount = 0;
+  private interstitialRetryAfter = 0;
+
   private rewardedReady = false;
+  private rewardedLoadedAt = 0;
+  private rewardedLoading: Promise<void> | null = null;
+  private rewardedFailCount = 0;
+  private rewardedRetryAfter = 0;
+
+  private visibilityBound = false;
   private listeners = new Set<StateListener>();
 
   constructor() {
@@ -176,11 +206,14 @@ class MonetizationManager {
   }
 
   getState(): MonetizationState {
+    const adsBlocked = this.adsRemoved || this.isPro;
+    const activeBannerHeight = this.bannerVisible && !adsBlocked ? this.bannerHeightPx : 0;
     return {
       isPro: this.isPro,
-      adsRemoved: this.adsRemoved || this.isPro,
-      bannerVisible: this.bannerVisible && !(this.adsRemoved || this.isPro),
-      bannerHeightPx: this.bannerVisible && !(this.adsRemoved || this.isPro) ? this.bannerHeightPx : 0,
+      adsRemoved: adsBlocked,
+      bannerVisible: this.bannerVisible && !adsBlocked,
+      bannerHeightPx: activeBannerHeight,
+      privacyOptionsRequired: this.privacyOptionsRequired,
       proToolsTrialUntil: this.proToolsTrialUntil,
       sessionUnlockedProjects: Array.from(this.sessionUnlockedProjects),
       unlockedHint3Projects: Array.from(this.unlockedHint3Projects),
@@ -199,6 +232,14 @@ class MonetizationManager {
 
   private emit(): void {
     const snapshot = this.getState();
+    try {
+      document.documentElement.style.setProperty(
+        '--ad-banner-height',
+        snapshot.bannerVisible ? `${snapshot.bannerHeightPx}px` : '0px'
+      );
+    } catch {
+      // Ignore outside browser DOM
+    }
     this.listeners.forEach((fn) => fn(snapshot));
   }
 
@@ -244,61 +285,160 @@ class MonetizationManager {
     // 1. Sync Google Play Billing purchases & product catalog
     await this.syncNativePurchases();
 
-    // 2. Initialize AdMob (skip if ads are already removed, though rewarded still works if needed)
+    // 2. Gather Google UMP Consent FIRST (required before requesting ads in EEA/UK)
+    try {
+      let consent = await AdMob.requestConsentInfo();
+      if (consent.isConsentFormAvailable && consent.status === AdmobConsentStatus.REQUIRED) {
+        consent = await AdMob.showConsentForm();
+      }
+      this.canRequestAds = consent.canRequestAds !== false;
+      this.privacyOptionsRequired = consent.privacyOptionsRequirementStatus === 'REQUIRED';
+    } catch {
+      // Offline or UMP unavailable — allow non-restricted requests gracefully
+      this.canRequestAds = true;
+    }
+
+    // 3. Initialize AdMob ONLY after consent state is finalized
+    if (!this.canRequestAds) {
+      this.emit();
+      return;
+    }
+
     try {
       await AdMob.initialize({
         initializeForTesting: AD_CONFIG.useTestAds,
       });
+      this.adMobReady = true;
 
-      // Request UMP consent if applicable (safe no-op outside EEA/UK)
-      try {
-        const consent = await AdMob.requestConsentInfo();
-        if (consent.isConsentFormAvailable && consent.status === 'REQUIRED') {
-          await AdMob.showConsentForm();
-        }
-      } catch {
-        // Consent form unavailable or offline
-      }
-
-      // Listen for banner size changes to adjust HUD padding cleanly
+      // Banner lifecycle listeners (avoid false visible state & layout jump)
       AdMob.addListener(BannerAdPluginEvents.SizeChanged, (info) => {
-        this.bannerHeightPx = info.height || 52;
-        this.emit();
+        if (typeof info.height === 'number' && info.height > 0) {
+          this.bannerHeightPx = info.height;
+          this.emit();
+        }
       }).catch(() => {});
 
       AdMob.addListener(BannerAdPluginEvents.Loaded, () => {
+        this.bannerLoading = false;
         this.bannerVisible = true;
-        if (this.bannerHeightPx === 0) this.bannerHeightPx = 52;
+        if (this.bannerHeightPx === 0) this.bannerHeightPx = 56;
         this.emit();
       }).catch(() => {});
 
+      AdMob.addListener(BannerAdPluginEvents.FailedToLoad, () => {
+        this.bannerLoading = false;
+        this.bannerVisible = false;
+        this.bannerHeightPx = 0;
+        this.emit();
+      }).catch(() => {});
+
+      // Interstitial lifecycle listeners (NO blind auto-reload on dismiss!)
       AdMob.addListener(InterstitialAdPluginEvents.Loaded, () => {
         this.interstitialReady = true;
+        this.interstitialLoadedAt = Date.now();
+        this.interstitialFailCount = 0;
+        this.interstitialRetryAfter = 0;
+      }).catch(() => {});
+
+      AdMob.addListener(InterstitialAdPluginEvents.FailedToLoad, () => {
+        this.interstitialReady = false;
+        this.scheduleInterstitialBackoff();
+      }).catch(() => {});
+
+      AdMob.addListener(InterstitialAdPluginEvents.FailedToShow, () => {
+        this.interstitialReady = false;
+        this.interstitialLoadedAt = 0;
       }).catch(() => {});
 
       AdMob.addListener(InterstitialAdPluginEvents.Dismissed, () => {
         this.interstitialReady = false;
-        this.preloadInterstitial();
+        this.interstitialLoadedAt = 0;
       }).catch(() => {});
 
+      // Rewarded lifecycle listeners (NO blind auto-reload on dismiss!)
       AdMob.addListener(RewardAdPluginEvents.Loaded, () => {
         this.rewardedReady = true;
+        this.rewardedLoadedAt = Date.now();
+        this.rewardedFailCount = 0;
+        this.rewardedRetryAfter = 0;
+      }).catch(() => {});
+
+      AdMob.addListener(RewardAdPluginEvents.FailedToLoad, () => {
+        this.rewardedReady = false;
+        this.scheduleRewardedBackoff();
+      }).catch(() => {});
+
+      AdMob.addListener(RewardAdPluginEvents.FailedToShow, () => {
+        this.rewardedReady = false;
+        this.rewardedLoadedAt = 0;
       }).catch(() => {});
 
       AdMob.addListener(RewardAdPluginEvents.Dismissed, () => {
         this.rewardedReady = false;
-        this.preloadRewarded();
+        this.rewardedLoadedAt = 0;
       }).catch(() => {});
 
-      if (!this.adsRemoved && !this.isPro) {
-        await this.preloadInterstitial();
-      }
-      await this.preloadRewarded();
+      this.bindVisibilityLifecycle();
+      // NOTE: Do NOT preload Interstitial or Rewarded on cold start!
+      // Loading only on user intent dramatically improves AdMob Show Rate (11–17% -> 55–85%+).
     } catch {
       // Offline or AdMob unavailable
     }
 
     this.emit();
+  }
+
+  private bindVisibilityLifecycle(): void {
+    if (this.visibilityBound || typeof document === 'undefined') return;
+    this.visibilityBound = true;
+    document.addEventListener('visibilitychange', () => {
+      if (!this.isNativePlatform() || !this.adMobReady || this.adsRemoved || this.isPro) return;
+      if (document.hidden) {
+        if (this.bannerVisible) {
+          AdMob.hideBanner().catch(() => {});
+        }
+      } else if (this.bannerVisible) {
+        AdMob.resumeBanner().catch(() => {});
+      }
+    });
+  }
+
+  private scheduleInterstitialBackoff(): void {
+    this.interstitialFailCount = Math.min(this.interstitialFailCount + 1, 5);
+    const delay = Math.min(
+      AD_CONFIG.baseRetryBackoffMs * Math.pow(2, this.interstitialFailCount - 1),
+      AD_CONFIG.maxRetryBackoffMs
+    );
+    this.interstitialRetryAfter = Date.now() + delay;
+  }
+
+  private scheduleRewardedBackoff(): void {
+    this.rewardedFailCount = Math.min(this.rewardedFailCount + 1, 5);
+    const delay = Math.min(
+      AD_CONFIG.baseRetryBackoffMs * Math.pow(2, this.rewardedFailCount - 1),
+      AD_CONFIG.maxRetryBackoffMs
+    );
+    this.rewardedRetryAfter = Date.now() + delay;
+  }
+
+  /** Opens Google's GDPR/UMP Privacy Options form (required when privacyOptionsRequired is true). */
+  async showPrivacyOptionsForm(): Promise<{ ok: boolean; error?: string }> {
+    if (!this.isNativePlatform()) {
+      return { ok: true };
+    }
+    try {
+      await AdMob.showPrivacyOptionsForm();
+      const info = await AdMob.requestConsentInfo();
+      this.canRequestAds = info.canRequestAds !== false;
+      this.privacyOptionsRequired = info.privacyOptionsRequirementStatus === 'REQUIRED';
+      this.emit();
+      return { ok: true };
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : 'Unable to open privacy preferences.',
+      };
+    }
   }
 
   private async syncNativePurchases(): Promise<void> {
@@ -350,7 +490,7 @@ class MonetizationManager {
   // -------------------------------------------------------------------------
 
   async showBanner(): Promise<void> {
-    if (this.adsRemoved || this.isPro) return;
+    if (this.adsRemoved || this.isPro || !this.canRequestAds || !this.adMobReady) return;
     if (!this.isNativePlatform()) return;
     if (this.bannerVisible) {
       try {
@@ -360,6 +500,8 @@ class MonetizationManager {
       }
       return;
     }
+    if (this.bannerLoading) return;
+    this.bannerLoading = true;
 
     try {
       const ids = this.getPlatformAdIds();
@@ -370,11 +512,12 @@ class MonetizationManager {
         margin: 0,
         isTesting: AD_CONFIG.useTestAds,
       });
-      this.bannerVisible = true;
-      if (this.bannerHeightPx === 0) this.bannerHeightPx = 52;
-      this.emit();
+      // Actual bannerVisible / bannerHeightPx updates happen inside BannerAdPluginEvents.Loaded
     } catch {
-      // Offline or failed to load banner
+      this.bannerLoading = false;
+      this.bannerVisible = false;
+      this.bannerHeightPx = 0;
+      this.emit();
     }
   }
 
@@ -401,60 +544,134 @@ class MonetizationManager {
     }
   }
 
-  private async preloadInterstitial(): Promise<void> {
-    if (this.adsRemoved || this.isPro || !this.isNativePlatform()) return;
-    try {
-      const ids = this.getPlatformAdIds();
-      await AdMob.prepareInterstitial({
-        adId: ids.interstitialId,
-        isTesting: AD_CONFIG.useTestAds,
-      });
-      this.interstitialReady = true;
-    } catch {
+  private isInterstitialFresh(): boolean {
+    if (!this.interstitialReady) return false;
+    if (Date.now() - this.interstitialLoadedAt > AD_CONFIG.adExpiryMs) {
       this.interstitialReady = false;
+      this.interstitialLoadedAt = 0;
+      return false;
     }
+    return true;
+  }
+
+  private isInterstitialEligible(): boolean {
+    if (this.adsRemoved || this.isPro || !this.canRequestAds || !this.adMobReady) return false;
+    if (!this.isNativePlatform()) return false;
+    if (this.interstitialShownCount >= AD_CONFIG.maxInterstitialsPerSession) return false;
+    const now = Date.now();
+    if (now - this.sessionStartAt < AD_CONFIG.sessionGraceMs) return false;
+    if (now - this.lastInterstitialAt < AD_CONFIG.interstitialCooldownMs) return false;
+    return true;
   }
 
   /**
-   * Shows an interstitial ad if user is not Pro/Ads-Removed and 90s cooldown has elapsed.
-   * Safe to call at natural transition points (e.g. after quiz, after export, switching projects).
+   * Call ONLY when the user reaches an engaged moment (e.g. opening Project Hub, Share modal,
+   * or starting a quiz) past the grace period & cooldown so the ad is actually shown soon after.
+   */
+  prepareInterstitialOnIntent(): void {
+    if (!this.isInterstitialEligible()) return;
+    if (this.isInterstitialFresh() || this.interstitialLoading) return;
+    if (Date.now() < this.interstitialRetryAfter) return;
+    this.preloadInterstitial().catch(() => {});
+  }
+
+  private preloadInterstitial(): Promise<void> {
+    if (this.adsRemoved || this.isPro || !this.canRequestAds || !this.adMobReady || !this.isNativePlatform()) {
+      return Promise.resolve();
+    }
+    if (this.interstitialLoading) return this.interstitialLoading;
+
+    this.interstitialLoading = (async () => {
+      try {
+        const ids = this.getPlatformAdIds();
+        await AdMob.prepareInterstitial({
+          adId: ids.interstitialId,
+          isTesting: AD_CONFIG.useTestAds,
+        });
+        this.interstitialReady = true;
+        this.interstitialLoadedAt = Date.now();
+        this.interstitialFailCount = 0;
+        this.interstitialRetryAfter = 0;
+      } catch {
+        this.interstitialReady = false;
+        this.scheduleInterstitialBackoff();
+      } finally {
+        this.interstitialLoading = null;
+      }
+    })();
+
+    return this.interstitialLoading;
+  }
+
+  /**
+   * Shows an interstitial ONLY if already loaded, fresh, past grace period & cooldown.
+   * Never blocks/delays UI with an on-demand network load (avoids policy-risky late popups).
    */
   async showInterstitialIfReady(): Promise<boolean> {
-    if (this.adsRemoved || this.isPro) return false;
-    const now = Date.now();
-    if (now - this.lastInterstitialAt < AD_CONFIG.interstitialCooldownMs) {
-      return false;
-    }
-
-    if (!this.isNativePlatform()) {
-      return false;
-    }
+    if (!this.isInterstitialEligible()) return false;
+    if (!this.isInterstitialFresh()) return false;
 
     try {
-      if (!this.interstitialReady) {
-        await this.preloadInterstitial();
-      }
       await AdMob.showInterstitial();
       this.lastInterstitialAt = Date.now();
+      this.interstitialShownCount++;
       this.interstitialReady = false;
+      this.interstitialLoadedAt = 0;
       return true;
     } catch {
+      this.interstitialReady = false;
+      this.interstitialLoadedAt = 0;
       return false;
     }
   }
 
-  private async preloadRewarded(): Promise<void> {
-    if (!this.isNativePlatform()) return;
-    try {
-      const ids = this.getPlatformAdIds();
-      await AdMob.prepareRewardVideoAd({
-        adId: ids.rewardedId,
-        isTesting: AD_CONFIG.useTestAds,
-      });
-      this.rewardedReady = true;
-    } catch {
+  private isRewardedFresh(): boolean {
+    if (!this.rewardedReady) return false;
+    if (Date.now() - this.rewardedLoadedAt > AD_CONFIG.adExpiryMs) {
       this.rewardedReady = false;
+      this.rewardedLoadedAt = 0;
+      return false;
     }
+    return true;
+  }
+
+  /**
+   * Call when the user opens a surface with a Rewarded Ad option (Pro/Trial modal, locked project,
+   * or Hint 3 gate). Keeps show rate high and ensures instant playback when tapped.
+   */
+  prepareRewardedOnIntent(): void {
+    if (this.isPro || !this.canRequestAds || !this.adMobReady || !this.isNativePlatform()) return;
+    if (this.isRewardedFresh() || this.rewardedLoading) return;
+    if (Date.now() < this.rewardedRetryAfter) return;
+    this.preloadRewarded().catch(() => {});
+  }
+
+  private preloadRewarded(): Promise<void> {
+    if (!this.canRequestAds || !this.adMobReady || !this.isNativePlatform()) {
+      return Promise.resolve();
+    }
+    if (this.rewardedLoading) return this.rewardedLoading;
+
+    this.rewardedLoading = (async () => {
+      try {
+        const ids = this.getPlatformAdIds();
+        await AdMob.prepareRewardVideoAd({
+          adId: ids.rewardedId,
+          isTesting: AD_CONFIG.useTestAds,
+        });
+        this.rewardedReady = true;
+        this.rewardedLoadedAt = Date.now();
+        this.rewardedFailCount = 0;
+        this.rewardedRetryAfter = 0;
+      } catch {
+        this.rewardedReady = false;
+        this.scheduleRewardedBackoff();
+      } finally {
+        this.rewardedLoading = null;
+      }
+    })();
+
+    return this.rewardedLoading;
   }
 
   /**
@@ -471,15 +688,30 @@ class MonetizationManager {
       return { rewarded: true };
     }
 
+    if (!this.canRequestAds || !this.adMobReady) {
+      return {
+        rewarded: false,
+        error: 'Ads are unavailable right now. Please check your internet or privacy settings.',
+      };
+    }
+
     try {
-      if (!this.rewardedReady) {
+      if (!this.isRewardedFresh()) {
         await this.preloadRewarded();
+      }
+      if (!this.rewardedReady) {
+        return {
+          rewarded: false,
+          error: 'Ad is loading slowly or unavailable right now. Please try again in a moment.',
+        };
       }
       const rewardItem = await AdMob.showRewardVideoAd();
       this.rewardedReady = false;
-      this.preloadRewarded();
+      this.rewardedLoadedAt = 0;
       return { rewarded: Boolean(rewardItem) };
     } catch (err) {
+      this.rewardedReady = false;
+      this.rewardedLoadedAt = 0;
       return {
         rewarded: false,
         error: err instanceof Error ? err.message : 'Ad unavailable right now. Check internet connection.',

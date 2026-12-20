@@ -10,6 +10,7 @@
     --safe-bottom: env(safe-area-inset-bottom, 0px);
     --safe-left: env(safe-area-inset-left, 0px);
     --safe-right: env(safe-area-inset-right, 0px);
+    --ad-banner-height: 0px;
   }
 
   html,
@@ -19,6 +20,7 @@
     width: 100vw;
     margin: 0;
     padding: 0;
+    box-sizing: border-box;
     overflow: hidden;
     overscroll-behavior: none;
     background-color: #020617;
@@ -26,6 +28,10 @@
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
     -webkit-touch-callout: none;
+  }
+
+  #root {
+    padding-bottom: var(--ad-banner-height, 0px);
   }
 }
 
@@ -47,9 +53,9 @@
 
 /* Glassmorphism & Maker-Arcade Tactile Surfaces */
 .glass-panel {
-  background: linear-gradient(165deg, rgba(15, 23, 42, 0.88) 0%, rgba(6, 12, 26, 0.92) 100%);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  background: linear-gradient(165deg, rgba(15, 23, 42, 0.9) 0%, rgba(6, 12, 26, 0.94) 100%);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   border: 1px solid rgba(0, 151, 157, 0.34);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.08),
@@ -57,11 +63,26 @@
 }
 
 .glass-chip {
-  background: linear-gradient(165deg, rgba(15, 23, 42, 0.86) 0%, rgba(9, 15, 32, 0.92) 100%);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: linear-gradient(165deg, rgba(15, 23, 42, 0.88) 0%, rgba(9, 15, 32, 0.93) 100%);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   border: 1px solid rgba(56, 189, 248, 0.28);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+/* Avoid full-screen Gaussian blur stalls over the 60 FPS WebGL canvas on mobile GPUs */
+@media (max-width: 768px), (pointer: coarse) {
+  .glass-panel {
+    background: linear-gradient(165deg, rgba(15, 23, 42, 0.94) 0%, rgba(6, 12, 26, 0.96) 100%);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .glass-chip {
+    background: linear-gradient(165deg, rgba(15, 23, 42, 0.92) 0%, rgba(9, 15, 32, 0.95) 100%);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
 }
 
 /* Raised 3D Tactile Maker-Arcade Buttons */

@@ -13,7 +13,7 @@
 
 import * as THREE from 'three';
 import { CircuitComponent, OledDrawCommand, SevenSegSegments } from '../types/circuit';
-import { PinAnchor } from './ArduinoBoardMesh';
+import { PIN_HIT_LAYER, PinAnchor } from './ArduinoBoardMesh';
 
 export interface Component3DRig {
   id: string;
@@ -79,6 +79,7 @@ function addComponentPin(
     new THREE.MeshBasicMaterial({ color: 0x06b6d4, transparent: true, opacity: 0, depthWrite: false })
   );
   hitMesh.position.set(x, y + 0.16, z);
+  hitMesh.layers.set(PIN_HIT_LAYER);
   hitMesh.userData = {
     interactType: 'pin',
     pinRef,

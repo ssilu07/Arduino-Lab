@@ -565,3 +565,27 @@ export const PROJECT_QUIZZES: Record<string, QuizQuestion[]> = {
 };
 
 export const QUIZ_XP_REWARD = 25;
+
+export interface EngineerRankInfo {
+  title: string;
+  tier: number;
+  currentXp: number;
+  minXp: number;
+  nextXp: number | null;
+  nextTitle: string | null;
+  progressPct: number;
+}
+
+export function getEngineerRank(xp: number): EngineerRankInfo {
+  const safeXp = Math.max(0, Math.floor(xp));
+  const progress = getRankProgress(safeXp);
+  return {
+    title: progress.current.title,
+    tier: progress.level,
+    currentXp: safeXp,
+    minXp: progress.current.minXp,
+    nextXp: progress.next?.minXp ?? null,
+    nextTitle: progress.next?.title ?? null,
+    progressPct: progress.progressPct,
+  };
+}

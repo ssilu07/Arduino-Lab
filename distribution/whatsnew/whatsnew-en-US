@@ -1,5 +1,5 @@
-ArduinoLab 3D v1.0.7 — 3 New Interactive 3D Experiments!
-• Dual-LDR Solar Tracker: Drag the 3D Sun Orb across the sky arc and watch the servo-mounted solar panel track it live
-• Ultrasonic Radar Scanner: Sweeping HC-SR04 turret with real-time 3D radar cone, fading blips & draggable targets
-• Reaction Time Reflex Game: Smash the 3D Arcade Button on GO!, track personal best (ms) & share your score card
-• 12 guided robotics projects, micro-quizzes & stability fixes
+ArduinoLab 3D v1.0.11 — Major Mobile Performance & Experience Upgrade!
+• Huge 3D speed boost: 59% fewer draw calls & faster frame rates on mobile devices
+• Smaller, faster app load with smart code-splitting and optimized touch controls
+• Improved ad experience: zero overlap with controls, fewer interruptions & better GDPR privacy choices
+• Smoother background battery handling & overall stability improvements

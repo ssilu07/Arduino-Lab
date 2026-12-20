@@ -32,33 +32,10 @@ import {
   X,
 } from 'lucide-react';
 import { ComponentType, RoboticsProject } from '../types/circuit';
-import { getRankProgress } from '../data/GamificationData';
+import { getEngineerRank, type EngineerRankInfo } from '../data/GamificationData';
 import { audioSynth } from '../engine/AudioSynth';
 import { NativeBridge } from '../utils/NativeBridge';
-
-export interface EngineerRankInfo {
-  title: string;
-  tier: number;
-  currentXp: number;
-  minXp: number;
-  nextXp: number | null;
-  nextTitle: string | null;
-  progressPct: number;
-}
-
-export function getEngineerRank(xp: number): EngineerRankInfo {
-  const safeXp = Math.max(0, Math.floor(xp));
-  const progress = getRankProgress(safeXp);
-  return {
-    title: progress.current.title,
-    tier: progress.level,
-    currentXp: safeXp,
-    minXp: progress.current.minXp,
-    nextXp: progress.next?.minXp ?? null,
-    nextTitle: progress.next?.title ?? null,
-    progressPct: progress.progressPct,
-  };
-}
+export { getEngineerRank, type EngineerRankInfo };
 
 type DifficultyFilter = 'All' | 'Beginner' | 'Intermediate' | 'Advanced';
 
@@ -237,7 +214,7 @@ export const ProjectHubModal: React.FC<ProjectHubModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/82 backdrop-blur-md p-2.5 sm:p-4 safe-top safe-bottom"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 md:backdrop-blur-sm p-2.5 sm:p-4 safe-top safe-bottom"
       onClick={() => {
         audioSynth.playButtonClick(false);
         onClose();
