@@ -214,7 +214,7 @@ export const ProjectHubModal: React.FC<ProjectHubModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 md:backdrop-blur-sm p-2.5 sm:p-4 safe-top safe-bottom"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 md:backdrop-blur-sm p-2.5 sm:p-4 safe-top modal-safe-bottom"
       onClick={() => {
         audioSynth.playButtonClick(false);
         onClose();

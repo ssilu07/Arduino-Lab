@@ -25,7 +25,9 @@ import { NativePurchases, PURCHASE_TYPE, type Product } from '@capgo/native-purc
 // ---------------------------------------------------------------------------
 
 const IS_DEBUG_BUILD = Boolean(
-  (import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV
+  (import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV ||
+    (typeof window !== 'undefined' &&
+      (window as unknown as { AndroidBuildInfo?: { isDebug?: () => boolean } }).AndroidBuildInfo?.isDebug?.())
 );
 
 const TEST_ANDROID_AD_IDS = {
@@ -233,10 +235,18 @@ class MonetizationManager {
   private emit(): void {
     const snapshot = this.getState();
     try {
-      document.documentElement.style.setProperty(
+      const root = document.documentElement;
+      const showBannerSpace = snapshot.bannerVisible && snapshot.bannerHeightPx > 0;
+      root.style.setProperty(
         '--ad-banner-height',
-        snapshot.bannerVisible ? `${snapshot.bannerHeightPx}px` : '0px'
+        showBannerSpace ? `${snapshot.bannerHeightPx}px` : '0px'
       );
+      root.style.setProperty('--ad-banner-gap', showBannerSpace ? '6px' : '0px');
+      if (showBannerSpace) {
+        root.setAttribute('data-ad-banner', 'visible');
+      } else {
+        root.removeAttribute('data-ad-banner');
+      }
     } catch {
       // Ignore outside browser DOM
     }
@@ -314,6 +324,11 @@ class MonetizationManager {
       AdMob.addListener(BannerAdPluginEvents.SizeChanged, (info) => {
         if (typeof info.height === 'number' && info.height > 0) {
           this.bannerHeightPx = info.height;
+          this.emit();
+        } else if (info.height === 0) {
+          this.bannerLoading = false;
+          this.bannerVisible = false;
+          this.bannerHeightPx = 0;
           this.emit();
         }
       }).catch(() => {});

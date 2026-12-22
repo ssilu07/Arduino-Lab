@@ -2299,7 +2299,11 @@ export default function App() {
             } ${uiShake ? 'animate-ui-shake' : ''}`}
           >
             {/* 3D WebGL Workbench Canvas */}
-            <div ref={canvasHostRef} className="absolute inset-0 w-full h-full" />
+            <div
+              ref={canvasHostRef}
+              className="absolute inset-x-0 top-0"
+              style={{ bottom: 'var(--canvas-bottom-clearance, 0px)' }}
+            />
 
             {/* Mobile-First Glassmorphic HUD */}
             <WorkbenchHUD

@@ -458,8 +458,8 @@ export const TutorialOverlay: React.FC<TutorialOverlayProps> = ({
       <div
         className={`fixed left-1/2 -translate-x-1/2 w-[calc(100%-24px)] max-w-sm pointer-events-auto transition-all duration-300 ${
           drawerOpen
-            ? 'bottom-[calc(50dvh+56px)]'
-            : 'bottom-[104px]'
+            ? 'bottom-[calc(min(50dvh,100dvh-var(--safe-top,env(safe-area-inset-top,0px))-var(--ad-dock-bottom,0px)-84px)+56px+var(--ad-dock-bottom,0px)+var(--dock-safe-bottom,0px))]'
+            : 'bottom-[calc(104px+var(--ad-dock-bottom,0px)+var(--dock-safe-bottom,0px))]'
         }`}
       >
         <div className="glass-panel rounded-2xl p-3.5 border-amber-400/60 shadow-2xl shadow-amber-950/50 space-y-2.5">

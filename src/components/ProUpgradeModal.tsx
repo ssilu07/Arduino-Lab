@@ -177,12 +177,12 @@ export const ProUpgradeModal: React.FC<ProUpgradeModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/92 p-3 md:backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/92 p-3 safe-top modal-safe-bottom md:backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-label="ArduinoLab 3D PRO Store"
     >
-      <div className="relative flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-amber-400/35 bg-gradient-to-b from-slate-900 via-slate-950 to-slate-950 shadow-2xl shadow-amber-500/10">
+      <div className="relative flex max-h-full w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-amber-400/35 bg-gradient-to-b from-slate-900 via-slate-950 to-slate-950 shadow-2xl shadow-amber-500/10">
         {/* Top Glow */}
         <div className="pointer-events-none absolute -top-24 left-1/2 h-48 w-80 -translate-x-1/2 rounded-full bg-amber-400/15 blur-3xl" />
 

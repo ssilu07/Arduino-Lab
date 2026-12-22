@@ -11,6 +11,18 @@
     --safe-left: env(safe-area-inset-left, 0px);
     --safe-right: env(safe-area-inset-right, 0px);
     --ad-banner-height: 0px;
+    --ad-banner-gap: 0px;
+    --ad-banner-offset: calc(var(--ad-banner-height, 0px) + var(--ad-banner-gap, 0px));
+    --bottom-clearance: calc(var(--safe-bottom, env(safe-area-inset-bottom, 0px)) + var(--ad-banner-offset, 0px));
+    --dock-safe-bottom: var(--safe-bottom, env(safe-area-inset-bottom, 0px));
+    --ad-dock-bottom: 0px;
+    --canvas-bottom-clearance: 0px;
+  }
+
+  :root[data-ad-banner="visible"] {
+    --dock-safe-bottom: 0px;
+    --ad-dock-bottom: var(--bottom-clearance);
+    --canvas-bottom-clearance: var(--bottom-clearance);
   }
 
   html,
@@ -28,10 +40,6 @@
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
     -webkit-touch-callout: none;
-  }
-
-  #root {
-    padding-bottom: var(--ad-banner-height, 0px);
   }
 }
 
@@ -226,7 +234,28 @@
 }
 
 .safe-bottom {
-  padding-bottom: max(0.25rem, var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+  padding-bottom: max(0.25rem, var(--dock-safe-bottom, var(--safe-bottom, env(safe-area-inset-bottom, 0px))));
+}
+
+.modal-safe-bottom {
+  padding-bottom: max(0.75rem, calc(0.75rem + var(--bottom-clearance, env(safe-area-inset-bottom, 0px))));
+}
+
+.ad-banner-dock-bg {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--canvas-bottom-clearance, 0px);
+  background: #020617;
+  border-top: 1px solid rgba(51, 65, 85, 0.7);
+  z-index: 45;
+  pointer-events: auto;
+  display: none;
+}
+
+:root[data-ad-banner="visible"] .ad-banner-dock-bg {
+  display: block;
 }
 
 .safe-px {

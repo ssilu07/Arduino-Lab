@@ -93,7 +93,7 @@ export const RankBadgesModal: React.FC<RankBadgesModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 md:backdrop-blur-sm p-2.5 sm:p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 md:backdrop-blur-sm p-2.5 sm:p-4 safe-top modal-safe-bottom"
       onClick={() => {
         audioSynth.playButtonClick(false);
         NativeBridge.hapticLight();
@@ -102,7 +102,7 @@ export const RankBadgesModal: React.FC<RankBadgesModalProps> = ({
       data-testid="rank-badges-modal"
     >
       <div
-        className="glass-panel rounded-3xl w-full max-w-lg max-h-[88dvh] flex flex-col overflow-hidden border-cyan-400/45 shadow-[0_0_60px_rgba(6,182,212,0.22)]"
+        className="glass-panel rounded-3xl w-full max-w-lg max-h-full flex flex-col overflow-hidden border-cyan-400/45 shadow-[0_0_60px_rgba(6,182,212,0.22)]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Header */}

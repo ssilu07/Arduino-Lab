@@ -1481,8 +1481,8 @@ export const WorkbenchHUD: React.FC<WorkbenchHUDProps> = (props) => {
       <div
         className={`fixed left-2.5 right-2.5 sm:right-auto z-30 pointer-events-none flex flex-col items-start gap-1.5 transition-all duration-300 ${
           drawerOpen
-            ? 'bottom-[calc(50dvh+10px+var(--safe-bottom,env(safe-area-inset-bottom,0px)))]'
-            : 'bottom-[calc(68px+var(--safe-bottom,env(safe-area-inset-bottom,0px)))]'
+            ? 'bottom-[calc(min(50dvh,100dvh-var(--safe-top,env(safe-area-inset-top,0px))-var(--ad-dock-bottom,0px)-84px)+10px+var(--ad-dock-bottom,0px)+var(--dock-safe-bottom,0px))]'
+            : 'bottom-[calc(68px+var(--ad-dock-bottom,0px)+var(--dock-safe-bottom,0px))]'
         }`}
       >
         {xrayMode && !stageMode && !roverArenaMode && (
@@ -1574,8 +1574,8 @@ export const WorkbenchHUD: React.FC<WorkbenchHUDProps> = (props) => {
         <div
           className={`fixed left-2.5 z-30 w-[calc(100%-20px)] max-w-[348px] pointer-events-none transition-all duration-300 ${
             drawerOpen
-              ? 'bottom-[calc(50dvh+48px+var(--safe-bottom,env(safe-area-inset-bottom,0px)))]'
-              : 'bottom-[calc(108px+var(--safe-bottom,env(safe-area-inset-bottom,0px)))]'
+              ? 'bottom-[calc(min(50dvh,100dvh-var(--safe-top,env(safe-area-inset-top,0px))-var(--ad-dock-bottom,0px)-84px)+48px+var(--ad-dock-bottom,0px)+var(--dock-safe-bottom,0px))]'
+              : 'bottom-[calc(108px+var(--ad-dock-bottom,0px)+var(--dock-safe-bottom,0px))]'
           }`}
         >
           <OscilloscopeCard
@@ -1590,11 +1590,13 @@ export const WorkbenchHUD: React.FC<WorkbenchHUDProps> = (props) => {
 
       {/* ─── BOTTOM THUMB-ZONE DOCK & MOBILE BOTTOM SHEET ────────────────── */}
       <aside
-        className={`fixed z-30 left-0 right-0 bottom-0 transition-all duration-300 ease-out ${
+        data-testid="bottom-dock"
+        className={`fixed z-30 left-0 right-0 transition-all duration-300 ease-out ${
           drawerOpen
-            ? 'h-[calc(50dvh+var(--safe-bottom,env(safe-area-inset-bottom,0px)))]'
-            : 'h-[calc(62px+var(--safe-bottom,env(safe-area-inset-bottom,0px)))]'
+            ? 'h-[calc(min(50dvh,100dvh-var(--safe-top,env(safe-area-inset-top,0px))-var(--ad-dock-bottom,0px)-84px)+var(--dock-safe-bottom,0px))]'
+            : 'h-[calc(62px+var(--dock-safe-bottom,0px))]'
         }`}
+        style={{ bottom: 'var(--ad-dock-bottom, 0px)' }}
       >
         <div className="glass-panel h-full rounded-t-3xl flex flex-col overflow-hidden shadow-2xl shadow-black/80 border-t border-cyan-500/35 safe-bottom">
           {/* Primary Ergonomic Thumb-Zone Dock */}
@@ -1987,9 +1989,16 @@ export const WorkbenchHUD: React.FC<WorkbenchHUDProps> = (props) => {
         </div>
       </aside>
 
+      {/* ─── DEDICATED SOLID ADMOB BANNER DOCK (ZERO CONTENT OVERLAP) ───── */}
+      <div
+        className="ad-banner-dock-bg"
+        aria-hidden="true"
+        data-testid="ad-banner-dock-bg"
+      />
+
       {/* ─── CHALLENGE VICTORY 3-STAR MODAL + CONFETTI ───────────────────── */}
       {challengeCompleteModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/88 md:backdrop-blur-sm p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/88 md:backdrop-blur-sm p-4 safe-top modal-safe-bottom">
           {/* Procedural Confetti Pieces */}
           <div className="fixed inset-0 pointer-events-none overflow-hidden">
             {Array.from({ length: 28 }).map((_, i) => (
@@ -2006,7 +2015,7 @@ export const WorkbenchHUD: React.FC<WorkbenchHUDProps> = (props) => {
             ))}
           </div>
 
-          <div className="glass-panel rounded-3xl p-6 max-w-sm w-full text-center border-amber-400/50 shadow-2xl space-y-4 relative">
+          <div className="glass-panel rounded-3xl p-6 max-w-sm w-full max-h-full overflow-y-auto text-center border-amber-400/50 shadow-2xl space-y-4 relative">
             <div className="flex justify-center gap-2">
               {[1, 2, 3].map((s) => {
                 const earned = s <= challengeCompleteModal.stars;
@@ -2068,11 +2077,11 @@ export const WorkbenchHUD: React.FC<WorkbenchHUDProps> = (props) => {
       {/* ─── SHAREABLE 3D CIRCUIT SNAPSHOT MODAL ─────────────────────────── */}
       {shareCardUrl && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 md:backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 md:backdrop-blur-sm p-4 safe-top modal-safe-bottom"
           onClick={onCloseShareModal}
         >
           <div
-            className="glass-panel rounded-3xl p-4 sm:p-6 max-w-3xl w-full border-cyan-500/40 shadow-[0_0_60px_rgba(6,182,212,0.25)] space-y-4 relative"
+            className="glass-panel rounded-3xl p-4 sm:p-6 max-w-3xl w-full max-h-full overflow-y-auto border-cyan-500/40 shadow-[0_0_60px_rgba(6,182,212,0.25)] space-y-4 relative"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-3">
@@ -2130,11 +2139,11 @@ export const WorkbenchHUD: React.FC<WorkbenchHUDProps> = (props) => {
       {/* ─── COMPONENT DATASHEET & SAMPLE CODE MODAL (?) ─────────────────── */}
       {activePartGuide && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 md:backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 md:backdrop-blur-sm p-4 safe-top modal-safe-bottom"
           onClick={() => setActivePartGuide(null)}
         >
           <div
-            className="glass-panel rounded-3xl p-5 max-w-md w-full border-cyan-400/50 shadow-2xl space-y-3.5"
+            className="glass-panel rounded-3xl p-5 max-w-md w-full max-h-full overflow-y-auto border-cyan-400/50 shadow-2xl space-y-3.5"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
