@@ -51,7 +51,7 @@ interface ProUpgradeModalProps {
 const PRO_FEATURES = [
   {
     icon: Bot,
-    label: 'All 9+ Robotics Projects & 3D Rover Arena',
+    label: 'All 15+ Robotics Projects & 3D Rover Arena',
     detail: 'Parking Radar, Barrier Gate, Obstacle Rover, Weather Station & more',
   },
   {
@@ -91,6 +91,19 @@ export const ProUpgradeModal: React.FC<ProUpgradeModalProps> = ({
       monetizationService.prepareRewardedOnIntent();
     }
   }, [open, gateContext, monetization.isPro]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        NativeBridge.hapticLight();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
 
   if (!open) return null;
 

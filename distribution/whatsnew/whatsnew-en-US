@@ -1,5 +1,6 @@
-ArduinoLab 3D v1.0.11 — Major Mobile Performance & Experience Upgrade!
-• Huge 3D speed boost: 59% fewer draw calls & faster frame rates on mobile devices
-• Smaller, faster app load with smart code-splitting and optimized touch controls
-• Improved ad experience: zero overlap with controls, fewer interruptions & better GDPR privacy choices
-• Smoother background battery handling & overall stability improvements
+ArduinoLab 3D v1.0.14 — Real C++ Engine, Home Projects & Hindi Support!
+• Upgraded Arduino C++ execution engine with live simulation accuracy
+• 3 new Home Robotics projects: Water Tank Alarm, Auto Temp Fan & Password Door Lock (15+ total!)
+• Full Hindi (हिन्दी) language support across the app
+• Save & reopen your circuits anytime, plus Undo/Redo support
+• Smoother Android Back-button navigation, accessibility & ad stability fixes

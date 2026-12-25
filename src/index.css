@@ -41,6 +41,15 @@
     -webkit-tap-highlight-color: transparent;
     -webkit-touch-callout: none;
   }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid #22d3ee;
+    outline-offset: 2px;
+  }
 }
 
 /* Custom sleek cyber scrollbars */

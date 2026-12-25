@@ -85,6 +85,7 @@ export function useShareCard({
           files: [file],
         });
         pushAlert('success', t('Shared!'), t('Your 3D circuit snapshot card was shared.'));
+        monetizationService.showInterstitialIfReady().catch(() => {});
         return;
       } catch (err) {
         if ((err as Error)?.name === 'AbortError') return;
@@ -96,6 +97,7 @@ export function useShareCard({
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
         audioSynth.playSuccessChime();
         pushAlert('success', t('Image Copied!'), t('PNG snapshot copied to clipboard — ready to paste!'));
+        monetizationService.showInterstitialIfReady().catch(() => {});
         return;
       }
     } catch {

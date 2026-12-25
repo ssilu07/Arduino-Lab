@@ -20,10 +20,10 @@ export function ContextStack(props: WorkbenchHUDProps) {
     <>
       {/* ─── FLOATING ALERTS & CONTEXTUAL CHIPS (Unified Non-Overlapping Stack on Mobile) ─── */}
       <div
-        className={`fixed left-2.5 right-2.5 sm:right-auto z-40 flex flex-col gap-1.5 sm:max-w-[260px] pointer-events-none ${
+        className={`fixed left-2.5 right-2.5 sm:right-auto z-40 flex flex-col gap-1.5 sm:max-w-[260px] pointer-events-none overflow-y-auto ${
           challengeMode
-            ? 'top-[calc(132px+var(--safe-top,env(safe-area-inset-top,0px)))]'
-            : 'top-[calc(62px+var(--safe-top,env(safe-area-inset-top,0px)))]'
+            ? 'top-[calc(132px+var(--safe-top,env(safe-area-inset-top,0px)))] max-h-[calc(100dvh-var(--safe-top,env(safe-area-inset-top,0px))-var(--ad-dock-bottom,0px)-var(--dock-safe-bottom,0px)-248px)]'
+            : 'top-[calc(62px+var(--safe-top,env(safe-area-inset-top,0px)))] max-h-[calc(100dvh-var(--safe-top,env(safe-area-inset-top,0px))-var(--ad-dock-bottom,0px)-var(--dock-safe-bottom,0px)-178px)]'
         }`}
       >
         {/* Alerts Stack (Compact on Mobile, sits cleanly above contextual cards so nothing is occluded) */}

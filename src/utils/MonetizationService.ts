@@ -103,7 +103,7 @@ const DEFAULT_PRODUCTS: Record<IapSku, StoreProductInfo> = {
     id: IAP_SKUS.PRO_UNLOCK,
     title: 'ArduinoLab 3D PRO (Lifetime)',
     description:
-      'Unlock all 9+ robotics projects, Rover Arena, Oscilloscope & Multimeter, Step Debugger, X-Ray mode, unlimited hints & zero ads forever.',
+      'Unlock all 15+ robotics projects, Rover Arena, Oscilloscope & Multimeter, Step Debugger, X-Ray mode, unlimited hints & zero ads forever.',
     priceString: '₹149 / $2.99',
   },
   [IAP_SKUS.REMOVE_ADS]: {
@@ -128,6 +128,7 @@ class MonetizationManager {
   private bannerVisible = false;
   private bannerHeightPx = 0;
   private bannerLoading = false;
+  private bannerRetryAfter = 0;
   private privacyOptionsRequired = false;
   private canRequestAds = true;
   private adMobReady = false;
@@ -348,6 +349,7 @@ class MonetizationManager {
         this.bannerLoading = false;
         this.bannerVisible = false;
         this.bannerHeightPx = 0;
+        this.bannerRetryAfter = Date.now() + AD_CONFIG.baseRetryBackoffMs;
         this.emit();
       }).catch(() => {});
 
@@ -410,6 +412,12 @@ class MonetizationManager {
   private bindVisibilityLifecycle(): void {
     if (this.visibilityBound || typeof document === 'undefined') return;
     this.visibilityBound = true;
+    const retryBannerIfMissing = () => {
+      if (!this.isNativePlatform() || !this.adMobReady || this.adsRemoved || this.isPro) return;
+      if (!this.bannerVisible && !this.bannerLoading && Date.now() >= this.bannerRetryAfter) {
+        this.showBanner().catch(() => {});
+      }
+    };
     document.addEventListener('visibilitychange', () => {
       if (!this.isNativePlatform() || !this.adMobReady || this.adsRemoved || this.isPro) return;
       if (document.hidden) {
@@ -418,8 +426,13 @@ class MonetizationManager {
         }
       } else if (this.bannerVisible) {
         AdMob.resumeBanner().catch(() => {});
+      } else {
+        retryBannerIfMissing();
       }
     });
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', retryBannerIfMissing);
+    }
   }
 
   private scheduleInterstitialBackoff(): void {

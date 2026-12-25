@@ -277,7 +277,7 @@ export const HINDI: Record<string, string> = {
   'Owned': 'खरीदा हुआ',
   'Restore Purchases': 'खरीदारी वापस लाएँ',
   'Privacy Choices': 'प्राइवेसी विकल्प',
-  'All 9+ Robotics Projects & 3D Rover Arena': 'सभी 9+ रोबोटिक्स प्रोजेक्ट और 3D रोवर एरिना',
+  'All 15+ Robotics Projects & 3D Rover Arena': 'सभी 15+ रोबोटिक्स प्रोजेक्ट और 3D रोवर एरिना',
   'Parking Radar, Barrier Gate, Obstacle Rover, Weather Station & more':
     'पार्किंग रडार, बैरियर गेट, रोवर, मौसम स्टेशन और भी बहुत कुछ',
   'Live Oscilloscope & Virtual Multimeter': 'लाइव ऑसिलोस्कोप और मल्टीमीटर',
@@ -424,8 +424,8 @@ export const HINDI: Record<string, string> = {
   'Challenge Started: {0}': 'चैलेंज शुरू: {0}',
   'Loaded: {0}': 'खुल गया: {0}',
   'Unlock "{0}"': '"{0}" खोलें',
-  '{0} mission — watch a short ad to unlock for this session, or upgrade to PRO to unlock all 9+ projects permanently.':
-    '{0} मिशन — इसे खोलने के लिए छोटा विज्ञापन देखें, या सभी 9+ प्रोजेक्ट हमेशा के लिए खोलने के लिए PRO लें।',
+  '{0} mission — watch a short ad to unlock for this session, or upgrade to PRO to unlock all 15+ projects permanently.':
+    '{0} मिशन — इसे खोलने के लिए छोटा विज्ञापन देखें, या सभी 15+ प्रोजेक्ट हमेशा के लिए खोलने के लिए PRO लें।',
   'Missing Parts': 'पार्ट्स कम हैं',
   'Add required component(s): {0}': 'ये पार्ट्स जोड़ें: {0}',
   'Incomplete Wiring': 'वायरिंग अधूरी है',

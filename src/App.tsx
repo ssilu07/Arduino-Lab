@@ -522,6 +522,10 @@ export default function App() {
   // ─── Capacitor Android Native Polish (StatusBar + Hardware Back Button) ───
   const circuitsOpenRef = useRef<boolean>(circuitsOpen);
   circuitsOpenRef.current = circuitsOpen;
+  const proModalOpenRef = useRef<boolean>(proModalOpen);
+  proModalOpenRef.current = proModalOpen;
+  const tutorialActiveRef = useRef<boolean>(tutorialActive);
+  tutorialActiveRef.current = tutorialActive;
   const shareCardUrlRef = useRef<string | null>(shareCardUrl);
   shareCardUrlRef.current = shareCardUrl;
   const projectHubOpenRef = useRef<boolean>(projectHubOpen);
@@ -555,6 +559,12 @@ export default function App() {
   }, [drawerOpen, activeTab, monetization.adsRemoved]);
 
   useEffect(() => {
+    if (circuitsOpen && !monetization.adsRemoved) {
+      monetizationService.prepareInterstitialOnIntent();
+    }
+  }, [circuitsOpen, monetization.adsRemoved]);
+
+  useEffect(() => {
     NativeBridge.configureStatusBar();
     const unsubMonetization = monetizationService.subscribe((next) => {
       setMonetization(next);
@@ -565,6 +575,12 @@ export default function App() {
 
     const unregister = NativeBridge.registerBackButtonHandler(() => {
       // 1. Close open modals or drawer first
+      if (proModalOpenRef.current) {
+        setProModalOpen(false);
+        setRewardGate(null);
+        NativeBridge.hapticLight();
+        return true;
+      }
       if (shareCardUrlRef.current) {
         setShareCardUrl(null);
         NativeBridge.hapticLight();
@@ -587,6 +603,12 @@ export default function App() {
       }
       if (challengeModalRef.current) {
         setChallengeCompleteModal(null);
+        NativeBridge.hapticLight();
+        return true;
+      }
+      if (tutorialActiveRef.current) {
+        setTutorialActive(false);
+        writeText(KEYS.tourDone, 'true');
         NativeBridge.hapticLight();
         return true;
       }
@@ -878,7 +900,7 @@ export default function App() {
         kind: 'project',
         projectId: targetProject.id,
         title: t('Unlock "{0}"', targetProject.title),
-        subtitle: t('{0} mission — watch a short ad to unlock for this session, or upgrade to PRO to unlock all 9+ projects permanently.', targetProject.difficulty),
+        subtitle: t('{0} mission — watch a short ad to unlock for this session, or upgrade to PRO to unlock all 15+ projects permanently.', targetProject.difficulty),
         onUnlocked: () => applySelectProject(projectId, asChallenge),
       });
       setProModalOpen(true);
@@ -1132,6 +1154,7 @@ export default function App() {
     setCircuitsOpen(false);
     audioSynth.playSuccessChime();
     pushAlert('success', t('Opened: {0}', name), t('Use Undo to go back to your previous circuit.'));
+    monetizationService.showInterstitialIfReady().catch(() => {});
   };
 
   const importCircuitFile = (w: Workspace, name: string) => {
@@ -1195,7 +1218,7 @@ export default function App() {
   }, [linkedComponentInfo, selectedComponent]);
 
   return (
-    <PhoneFrame shake={uiShake} modalOpen={projectHubOpen || rankModalOpen || circuitsOpen}>
+    <PhoneFrame shake={uiShake} modalOpen={projectHubOpen || rankModalOpen || circuitsOpen || proModalOpen}>
     {/* 3D WebGL Workbench Canvas */}
     <div
       ref={canvasHostRef}

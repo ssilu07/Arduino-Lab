@@ -60,7 +60,7 @@ export function CameraDock(props: WorkbenchHUDProps) {
           </div>
         )}
 
-        <div className="glass-panel pointer-events-auto rounded-full p-1 flex items-center gap-1 shadow-2xl shadow-black/60 border-cyan-500/30">
+        <div className="glass-panel pointer-events-auto max-w-full overflow-x-auto rounded-full p-1 flex items-center gap-1 shadow-2xl shadow-black/60 border-cyan-500/30">
           {(
             [
               { id: 'iso', label: t('Iso View'), shortLabel: t('Iso'), icon: Box, title: t('Default 3/4 studio view') },

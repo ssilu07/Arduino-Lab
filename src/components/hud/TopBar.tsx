@@ -176,7 +176,7 @@ export function TopBar(props: WorkbenchHUDProps) {
 
               {moreMenuOpen && (
                 <div
-                  className="absolute right-0 mt-2 w-48 max-h-[calc(100dvh-90px)] overflow-y-auto glass-panel rounded-2xl p-1.5 border-cyan-500/40 shadow-2xl z-50 space-y-1"
+                  className="absolute right-0 mt-2 w-48 max-h-[calc(100dvh-var(--safe-top,env(safe-area-inset-top,0px))-var(--bottom-clearance,env(safe-area-inset-bottom,0px))-76px)] overflow-y-auto glass-panel rounded-2xl p-1.5 border-cyan-500/40 shadow-2xl z-50 space-y-1"
                   onMouseLeave={() => setMoreMenuOpen(false)}
                 >
                   <button
