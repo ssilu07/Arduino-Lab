@@ -10,6 +10,8 @@ const config: CapacitorConfig = {
   android: {
     backgroundColor: '#020617',
     allowMixedContent: true,
+    // Lets people with low vision pinch-zoom the panels. The 3D canvas handles its own gestures.
+    zoomEnabled: true,
   },
   plugins: {
     StatusBar: {

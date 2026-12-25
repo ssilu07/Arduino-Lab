@@ -41,6 +41,7 @@ import {
 } from '../engine/ArduinoInterpreter';
 import { audioSynth } from '../engine/AudioSynth';
 import { NativeBridge } from '../utils/NativeBridge';
+import { t } from '../i18n';
 
 interface CodeEditorDrawerProps {
   mode: 'blocks' | 'cpp';
@@ -489,6 +490,7 @@ export const CodeEditorDrawer: React.FC<CodeEditorDrawerProps> = ({
               <span className="text-[10px] opacity-70">{k}:</span>
               <input
                 type="text"
+                aria-label={k}
                 value={String(v)}
                 onChange={(e) => handleParamChange(block.id, k, e.target.value)}
                 className={`${
@@ -502,7 +504,7 @@ export const CodeEditorDrawer: React.FC<CodeEditorDrawerProps> = ({
             type="button"
             onClick={() => handleDeleteBlock(block.id)}
             className="ml-auto p-1 rounded hover:bg-rose-500/20 text-slate-300 hover:text-rose-300 transition-colors"
-            title="Delete block"
+            title={t('Delete block')}
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>
@@ -514,9 +516,7 @@ export const CodeEditorDrawer: React.FC<CodeEditorDrawerProps> = ({
             {/* THEN branch */}
             <div className="border-l-2 border-emerald-400/50 pl-2.5 ml-1.5 space-y-1.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-300">
-                  Then ({block.thenBlocks?.length ?? 0})
-                </span>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-300">{t('Then ({0})', block.thenBlocks?.length ?? 0)}</span>
                 <button
                   type="button"
                   onClick={() =>
@@ -528,15 +528,11 @@ export const CodeEditorDrawer: React.FC<CodeEditorDrawerProps> = ({
                   }
                   className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-200 text-[10px] font-semibold transition-colors"
                 >
-                  <Plus className="w-3 h-3" />
-                  Add Then
-                </button>
+                  <Plus className="w-3 h-3" />{t('Add Then')}</button>
               </div>
               {renderNestedPicker(block.id, 'then')}
               {(block.thenBlocks?.length ?? 0) === 0 ? (
-                <div className="text-[10px] text-slate-400/80 italic px-1 py-0.5">
-                  Empty — click &quot;+ Add Then&quot; to add actions
-                </div>
+                <div className="text-[10px] text-slate-400/80 italic px-1 py-0.5">{t('Empty — click "+ Add Then" to add actions')}</div>
               ) : (
                 <div className="space-y-1.5">
                   {block.thenBlocks!.map((tb) => renderBlockCard(tb, depth + 1))}
@@ -547,9 +543,7 @@ export const CodeEditorDrawer: React.FC<CodeEditorDrawerProps> = ({
             {/* ELSE branch */}
             <div className="border-l-2 border-amber-400/50 pl-2.5 ml-1.5 space-y-1.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
-                  Else ({block.elseBlocks?.length ?? 0})
-                </span>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300">{t('Else ({0})', block.elseBlocks?.length ?? 0)}</span>
                 <button
                   type="button"
                   onClick={() =>
@@ -561,15 +555,11 @@ export const CodeEditorDrawer: React.FC<CodeEditorDrawerProps> = ({
                   }
                   className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/40 text-amber-200 text-[10px] font-semibold transition-colors"
                 >
-                  <Plus className="w-3 h-3" />
-                  Add Else
-                </button>
+                  <Plus className="w-3 h-3" />{t('Add Else')}</button>
               </div>
               {renderNestedPicker(block.id, 'else')}
               {(block.elseBlocks?.length ?? 0) === 0 ? (
-                <div className="text-[10px] text-slate-400/80 italic px-1 py-0.5">
-                  No else blocks (optional)
-                </div>
+                <div className="text-[10px] text-slate-400/80 italic px-1 py-0.5">{t('No else blocks (optional)')}</div>
               ) : (
                 <div className="space-y-1.5">
                   {block.elseBlocks!.map((eb) => renderBlockCard(eb, depth + 1))}
@@ -583,9 +573,7 @@ export const CodeEditorDrawer: React.FC<CodeEditorDrawerProps> = ({
         {block.kind === 'forLoop' && (
           <div className="border-l-2 border-violet-400/50 pl-2.5 ml-1.5 space-y-1.5 pt-0.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-violet-300">
-                Loop Body ({block.bodyBlocks?.length ?? 0})
-              </span>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-violet-300">{t('Loop Body ({0})', block.bodyBlocks?.length ?? 0)}</span>
               <button
                 type="button"
                 onClick={() =>
@@ -597,15 +585,11 @@ export const CodeEditorDrawer: React.FC<CodeEditorDrawerProps> = ({
                 }
                 className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-violet-500/20 hover:bg-violet-500/35 border border-violet-400/40 text-violet-200 text-[10px] font-semibold transition-colors"
               >
-                <Plus className="w-3 h-3" />
-                Add Body
-              </button>
+                <Plus className="w-3 h-3" />{t('Add Body')}</button>
             </div>
             {renderNestedPicker(block.id, 'body')}
             {(block.bodyBlocks?.length ?? 0) === 0 ? (
-              <div className="text-[10px] text-slate-400/80 italic px-1 py-0.5">
-                Empty — click &quot;+ Add Body&quot; to add actions
-              </div>
+              <div className="text-[10px] text-slate-400/80 italic px-1 py-0.5">{t('Empty — click "+ Add Body" to add actions')}</div>
             ) : (
               <div className="space-y-1.5">
                 {block.bodyBlocks!.map((bb) => renderBlockCard(bb, depth + 1))}
@@ -624,15 +608,13 @@ export const CodeEditorDrawer: React.FC<CodeEditorDrawerProps> = ({
         <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400 px-1">
           <span className="flex items-center gap-1.5">
             <span className={`w-2 h-2 rounded-full ${section === 'setup' ? 'bg-cyan-400' : 'bg-emerald-400'}`} />
-            {section === 'setup' ? 'void setup() — Runs Once' : 'void loop() — Repeats Forever'}
+            {section === 'setup' ? t('void setup() — Runs Once') : t('void loop() — Repeats Forever')}
           </span>
-          <span className="text-slate-500">{list.length} blocks</span>
+          <span className="text-slate-500">{t('{0} blocks', list.length)}</span>
         </div>
 
         {list.length === 0 && (
-          <div className="rounded-lg border border-dashed border-slate-700/80 p-3 text-center text-xs text-slate-500">
-            Tap any block chip above to add to {section}()
-          </div>
+          <div className="rounded-lg border border-dashed border-slate-700/80 p-3 text-center text-xs text-slate-500">{t('Tap any block chip above to add to {0}()', section)}</div>
         )}
 
         {list.map((block) => renderBlockCard(block, 0))}
@@ -653,9 +635,7 @@ export const CodeEditorDrawer: React.FC<CodeEditorDrawerProps> = ({
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <Blocks className="w-3.5 h-3.5" />
-            Blocks
-          </button>
+            <Blocks className="w-3.5 h-3.5" />{t('Blocks')}</button>
           <button
             onClick={() => onModeChange('cpp')}
             className={`flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold transition-all ${
@@ -664,9 +644,7 @@ export const CodeEditorDrawer: React.FC<CodeEditorDrawerProps> = ({
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <Code2 className="w-3.5 h-3.5" />
-            Arduino C++
-          </button>
+            <Code2 className="w-3.5 h-3.5" />{'Arduino C++'}</button>
         </div>
 
         <div className="flex items-center gap-1.5 flex-wrap">
@@ -681,31 +659,26 @@ export const CodeEditorDrawer: React.FC<CodeEditorDrawerProps> = ({
             type="button"
             onClick={() => inoFileInputRef.current?.click()}
             className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700/80 transition-colors"
-            title="Import an Arduino .ino or .cpp sketch"
+            title={t('Import an Arduino .ino or .cpp sketch')}
           >
-            <Upload className="w-3 h-3 text-cyan-400" />
-            Import .ino
-          </button>
+            <Upload className="w-3 h-3 text-cyan-400" />{t('Import .ino')}</button>
           <button
             type="button"
             onClick={handleExportIno}
             className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700/80 transition-colors"
-            title="Export hardware-ready Arduino IDE .ino sketch"
+            title={t('Export hardware-ready Arduino IDE .ino sketch')}
           >
             <Download className="w-3 h-3 text-emerald-400" />
-            {inoExported ? 'Exported!' : 'Export .ino'}
+            {inoExported ? t('Exported!') : t('Export .ino')}
           </button>
 
           {/* Real-time syntax status pill */}
           {syntaxErrors.length === 0 ? (
             <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-400 bg-emerald-950/50 border border-emerald-500/30 px-2.5 py-0.5 rounded-full">
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              Syntax Valid
-            </span>
+              <CheckCircle2 className="w-3.5 h-3.5" />{t('Syntax Valid')}</span>
           ) : (
             <span className="inline-flex items-center gap-1 text-[11px] font-medium text-rose-300 bg-rose-950/60 border border-rose-500/40 px-2.5 py-0.5 rounded-full">
-              <AlertTriangle className="w-3.5 h-3.5" />
-              Line {syntaxErrors[0].line}: {syntaxErrors[0].message}
+              <AlertTriangle className="w-3.5 h-3.5" />{t('Line')}{' '}{syntaxErrors[0].line}: {syntaxErrors[0].message}
             </span>
           )}
         </div>
@@ -720,10 +693,10 @@ export const CodeEditorDrawer: React.FC<CodeEditorDrawerProps> = ({
           <span className="flex items-center gap-1.5 min-w-0 truncate">
             <Link2 className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
             <span className="truncate">
-              <strong className="text-white">Linked: {linkedComponentInfo.label}</strong>{' '}
+              <strong className="text-white">{t('Linked: {0}', linkedComponentInfo.label)}</strong>{' '}
               <span className="text-cyan-300 font-mono-code">
-                ({linkedComponentInfo.pins.length > 0 ? `Pin ${linkedComponentInfo.pins.join(', ')} · ` : ''}
-                {linkedComponentInfo.lines.length} {linkedComponentInfo.lines.length === 1 ? 'line' : 'lines'})
+                ({linkedComponentInfo.pins.length > 0 ? t('Pin {0} · ', linkedComponentInfo.pins.join(', ')) : ''}
+                {linkedComponentInfo.lines.length} {linkedComponentInfo.lines.length === 1 ? t('line') : t('lines')})
               </span>
             </span>
           </span>
@@ -743,7 +716,7 @@ export const CodeEditorDrawer: React.FC<CodeEditorDrawerProps> = ({
             className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-cyan-500/25 hover:bg-cyan-500/40 border border-cyan-400/50 text-cyan-100 font-semibold text-[10px] transition-colors"
           >
             <Crosshair className="w-3 h-3" />
-            <span>Jump to Line</span>
+            <span>{t('Jump to Line')}</span>
           </button>
         </div>
       )}
@@ -755,22 +728,16 @@ export const CodeEditorDrawer: React.FC<CodeEditorDrawerProps> = ({
           <div className="shrink-0 bg-slate-900/70 rounded-xl p-2 border border-slate-800">
             <div className="flex items-center justify-between mb-1.5">
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
-                <Wand2 className="w-3 h-3 text-cyan-400" />
-                Add Block To:
-              </span>
+                <Wand2 className="w-3 h-3 text-cyan-400" />{t('Add Block To:')}</span>
               <div className="inline-flex rounded bg-slate-950 p-0.5 text-[10px]">
                 <button
                   onClick={() => setAddSection('setup')}
                   className={`px-2 py-0.5 rounded ${addSection === 'setup' ? 'bg-cyan-600 text-white' : 'text-slate-400'}`}
-                >
-                  setup()
-                </button>
+                >{'setup()'}</button>
                 <button
                   onClick={() => setAddSection('loop')}
                   className={`px-2 py-0.5 rounded ${addSection === 'loop' ? 'bg-emerald-600 text-white' : 'text-slate-400'}`}
-                >
-                  loop()
-                </button>
+                >{'loop()'}</button>
               </div>
             </div>
             <div className="flex gap-1.5 overflow-x-auto pb-1">
@@ -807,17 +774,17 @@ export const CodeEditorDrawer: React.FC<CodeEditorDrawerProps> = ({
                       ? 'bg-emerald-500/25 hover:bg-emerald-500/35 text-emerald-200 border border-emerald-400/50'
                       : 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/45'
                   }`}
-                  title={debugState.paused ? 'Resume execution' : 'Pause execution'}
+                  title={debugState.paused ? t('Resume execution') : t('Pause execution')}
                 >
                   {debugState.paused ? (
                     <>
                       <Play className="w-3 h-3 fill-current" />
-                      <span>Resume</span>
+                      <span>{t('Resume')}</span>
                     </>
                   ) : (
                     <>
                       <Pause className="w-3 h-3 fill-current" />
-                      <span>Pause</span>
+                      <span>{t('Pause')}</span>
                     </>
                   )}
                 </button>
@@ -830,10 +797,10 @@ export const CodeEditorDrawer: React.FC<CodeEditorDrawerProps> = ({
                       ? 'bg-cyan-500/25 hover:bg-cyan-500/35 text-cyan-100 border-cyan-400/55 shadow-sm shadow-cyan-500/20 cursor-pointer'
                       : 'bg-slate-800/60 text-slate-500 border-slate-700/50 cursor-not-allowed'
                   }`}
-                  title="Step Over (execute next statement)"
+                  title={t('Step Over (execute next statement)')}
                 >
                   <StepForward className="w-3.5 h-3.5" />
-                  <span>Step Over</span>
+                  <span>{t('Step Over')}</span>
                 </button>
 
                 {debugState.currentLine !== null && (
@@ -849,7 +816,7 @@ export const CodeEditorDrawer: React.FC<CodeEditorDrawerProps> = ({
                         debugState.paused ? 'bg-amber-400' : 'bg-cyan-400 animate-pulse'
                       }`}
                     />
-                    {debugState.paused ? `PAUSED L${debugState.currentLine}` : `L${debugState.currentLine}`}
+                    {debugState.paused ? t('PAUSED L{0}', debugState.currentLine) : `L${debugState.currentLine}`}
                   </span>
                 )}
               </div>
@@ -867,7 +834,7 @@ export const CodeEditorDrawer: React.FC<CodeEditorDrawerProps> = ({
                           ? 'bg-cyan-500/30 text-cyan-200 border border-cyan-400/40'
                           : 'text-slate-400 hover:text-slate-200'
                       }`}
-                      title={`Execution speed ${spd}x`}
+                      title={t('Execution speed {0}x', spd)}
                     >
                       {spd}x
                     </button>
@@ -883,19 +850,14 @@ export const CodeEditorDrawer: React.FC<CodeEditorDrawerProps> = ({
               <span className="flex items-center gap-1.5">
                 <Bug className="w-3.5 h-3.5 text-rose-400" />
                 <span>
-                  {breakpoints.size} breakpoint{breakpoints.size > 1 ? 's' : ''} armed (L
-                  {Array.from(breakpoints)
+                  {breakpoints.size}{' '}{'breakpoint'}{breakpoints.size > 1 ? 's' : ''}{' '}{'armed (L'}{Array.from(breakpoints)
                     .sort((a, b) => a - b)
-                    .join(', L')}
-                  ) — press <strong>RUN</strong> to debug
-                </span>
+                    .join(', L')}{') — press'}{' '}<strong>{t('RUN')}</strong>{' '}{'to debug'}</span>
               </span>
               <button
                 onClick={onClearBreakpoints}
                 className="text-[10px] px-1.5 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/35 text-rose-200 transition-colors"
-              >
-                Clear
-              </button>
+              >{t('Clear')}</button>
             </div>
           )}
 
@@ -917,7 +879,7 @@ export const CodeEditorDrawer: React.FC<CodeEditorDrawerProps> = ({
                     key={ln}
                     type="button"
                     onClick={() => onToggleBreakpoint(ln)}
-                    title={hasBp ? `Remove breakpoint on line ${ln}` : `Set breakpoint on line ${ln}`}
+                    title={hasBp ? t('Remove breakpoint on line {0}', ln) : t('Set breakpoint on line {0}', ln)}
                     data-gutter-line={ln}
                     className={`group w-full h-5 flex items-center justify-between pl-1.5 pr-2 text-right transition-colors cursor-pointer ${
                       hasErr
@@ -934,7 +896,7 @@ export const CodeEditorDrawer: React.FC<CodeEditorDrawerProps> = ({
                         <span className="relative flex items-center justify-center">
                           <span
                             className="w-2.5 h-2.5 rounded-full bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.95)] ring-1 ring-amber-300"
-                            aria-label={`Breakpoint hit on line ${ln}`}
+                            aria-label={t('Breakpoint hit on line {0}', ln)}
                           />
                           <span className="text-[9px] leading-none text-cyan-300 drop-shadow-[0_0_6px_rgba(34,211,238,0.95)] ml-0.5">
                             ▶
@@ -943,7 +905,7 @@ export const CodeEditorDrawer: React.FC<CodeEditorDrawerProps> = ({
                       ) : hasBp ? (
                         <span
                           className="w-2.5 h-2.5 rounded-full bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.95)] ring-1 ring-rose-300/70"
-                          aria-label={`Breakpoint on line ${ln}`}
+                          aria-label={t('Breakpoint on line {0}', ln)}
                         />
                       ) : isActive ? (
                         <span
@@ -952,7 +914,7 @@ export const CodeEditorDrawer: React.FC<CodeEditorDrawerProps> = ({
                               ? 'text-amber-300 drop-shadow-[0_0_6px_rgba(251,191,36,0.9)]'
                               : 'text-cyan-300 drop-shadow-[0_0_6px_rgba(34,211,238,0.9)]'
                           }`}
-                          aria-label={`Executing line ${ln}`}
+                          aria-label={t('Executing line {0}', ln)}
                         >
                           ▶
                         </span>
@@ -995,7 +957,7 @@ export const CodeEditorDrawer: React.FC<CodeEditorDrawerProps> = ({
                 })}
               </div>
 
-              <textarea
+              <textarea aria-label={t('Arduino C++ code')}
                 ref={textareaRef}
                 value={code}
                 onChange={(e) => {
@@ -1061,17 +1023,13 @@ export const CodeEditorDrawer: React.FC<CodeEditorDrawerProps> = ({
                   <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
                 )}
                 <Eye className="w-3.5 h-3.5 text-cyan-400" />
-                <span>Variables Watch</span>
+                <span>{t('Variables Watch')}</span>
                 <span className="px-1.5 py-0.2 rounded-full bg-slate-800 text-cyan-300 font-mono-code text-[10px]">
                   {variableEntries.length}
                 </span>
               </span>
               <span className="text-[10px] text-slate-500 font-mono-code">
-                {isRunning
-                  ? debugState.paused
-                    ? 'Paused Snapshot'
-                    : 'Live'
-                  : 'Click line # for breakpoints'}
+                {isRunning ? debugState.paused ? t('Paused Snapshot') : t('Live') : t('Click line # for breakpoints')}
               </span>
             </button>
 
@@ -1079,9 +1037,7 @@ export const CodeEditorDrawer: React.FC<CodeEditorDrawerProps> = ({
               <div className="px-2.5 pb-2 pt-1 border-t border-slate-800/80 max-h-24 overflow-y-auto">
                 {variableEntries.length === 0 ? (
                   <div className="text-[11px] text-slate-500 italic py-0.5">
-                    {isRunning
-                      ? 'No local or global variables in scope yet...'
-                      : 'Press RUN ▶ to watch live C++ variables update in real time.'}
+                    {isRunning ? t('No local or global variables in scope yet...') : t('Press RUN ▶ to watch live C++ variables update in real time.')}
                   </div>
                 ) : (
                   <div className="flex flex-wrap gap-1.5">
@@ -1468,9 +1424,7 @@ export const SerialMonitorView: React.FC<SerialMonitorProps> = ({
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              <Terminal className="w-3 h-3" />
-              Monitor
-            </button>
+              <Terminal className="w-3 h-3" />{t('Monitor')}</button>
             <button
               type="button"
               onClick={() => setViewMode('plotter')}
@@ -1480,14 +1434,10 @@ export const SerialMonitorView: React.FC<SerialMonitorProps> = ({
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              <Activity className="w-3 h-3" />
-              Plotter
-            </button>
+              <Activity className="w-3 h-3" />{t('Plotter')}</button>
           </div>
 
-          <span className="hidden sm:inline-block text-[10px] font-mono-code px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300">
-            9600 baud
-          </span>
+          <span className="hidden sm:inline-block text-[10px] font-mono-code px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300">{'9600 baud'}</span>
           {isRunning && (
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
           )}
@@ -1506,24 +1456,20 @@ export const SerialMonitorView: React.FC<SerialMonitorProps> = ({
                 }`}
               >
                 {plotPaused ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
-                {plotPaused ? 'Resume' : 'Pause'}
+                {plotPaused ? t('Resume') : t('Pause')}
               </button>
               <button
                 type="button"
                 onClick={handleClearPlot}
                 className="px-2.5 py-1 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-xs text-slate-300 transition-colors"
-              >
-                Clear Plot
-              </button>
+              >{t('Clear Plot')}</button>
             </>
           ) : (
             <button
               type="button"
               onClick={onClear}
               className="px-2.5 py-1 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-xs text-slate-300 transition-colors"
-            >
-              Clear
-            </button>
+            >{t('Clear')}</button>
           )}
         </div>
       </div>
@@ -1532,9 +1478,7 @@ export const SerialMonitorView: React.FC<SerialMonitorProps> = ({
       {viewMode === 'monitor' ? (
         <div className="flex-1 min-h-0 rounded-xl bg-slate-950 border border-slate-800 p-2.5 overflow-y-auto font-mono-code text-xs space-y-1">
           {logs.length === 0 ? (
-            <div className="text-slate-500 italic py-4 text-center">
-              Press RUN ▶ to see Serial.println() output here...
-            </div>
+            <div className="text-slate-500 italic py-4 text-center">{t('Press RUN ▶ to see Serial.println() output here...')}</div>
           ) : (
             logs.map((entry) => (
               <div key={entry.id} className="flex gap-2 leading-relaxed">
@@ -1595,9 +1539,10 @@ export const SerialMonitorView: React.FC<SerialMonitorProps> = ({
       <form onSubmit={handleSend} className="shrink-0 flex items-center gap-1.5">
         <input
           type="text"
+          aria-label={t('Serial command')}
           value={commandInput}
           onChange={(e) => setCommandInput(e.target.value)}
-          placeholder="Type command & press Enter..."
+          placeholder={t('Type command & press Enter...')}
           className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700/80 text-xs font-mono-code text-cyan-200 placeholder:text-slate-500 focus:outline-none focus:border-cyan-400/70"
         />
         <button
@@ -1606,7 +1551,7 @@ export const SerialMonitorView: React.FC<SerialMonitorProps> = ({
           className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 disabled:opacity-40 disabled:pointer-events-none text-cyan-200 border border-cyan-500/40 text-xs font-semibold transition-colors cursor-pointer"
         >
           <Send className="w-3.5 h-3.5" />
-          <span>Send</span>
+          <span>{t('Send')}</span>
         </button>
       </form>
     </div>

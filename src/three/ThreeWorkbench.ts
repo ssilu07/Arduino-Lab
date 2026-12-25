@@ -20,6 +20,7 @@ import { getBreadboardStripHint, getConnectedNet } from '../engine/CircuitGraph'
 import { ArduinoBoardRig, createArduinoBoardMesh, PIN_HIT_LAYER, PinAnchor } from './ArduinoBoardMesh';
 import { BreadboardRig, createBreadboardMesh } from './BreadboardMesh';
 import { Component3DRig, createComponent3D } from './Components3D';
+import { TANK_EMPTY_CM } from '../engine/waterTank';
 import { ProjectStage3D, ReactionPhase, StageTelemetry } from './ProjectStage3D';
 import { RoverArena3D, RoverTelemetry } from './RoverArena3D';
 import { WireManager } from './WireManager';
@@ -39,6 +40,12 @@ export interface WorkbenchCallbacks {
   onBoardResetTap: () => void;
   onHoverPinChange: (info: { label: string; hint?: string; x: number; y: number } | null) => void;
 }
+
+/** Distance sensor moved by dragging in each 3D scene. */
+const STAGE_DISTANCE_SENSOR: Record<string, string | undefined> = {
+  'automated-barrier-gate': 'us_gate',
+  'water-tank-alarm': 'us_tank',
+};
 
 export class ThreeWorkbench {
   private container: HTMLElement;
@@ -918,7 +925,8 @@ export class ThreeWorkbench {
     clientY: number,
     maxPx: number
   ): { pinRef: PinRef; pinLabel: string; worldPos: THREE.Vector3 } | null {
-    if (this.roverArenaMode) return null;
+    // The circuit is hidden in these views, so its pins must not catch taps.
+    if (this.stageMode || this.roverArenaMode) return null;
     const rect = this.renderer.domElement.getBoundingClientRect();
     let bestDistSq = maxPx * maxPx;
     let best: { pinRef: PinRef; pinLabel: string; worldPos: THREE.Vector3 } | null = null;
@@ -1250,7 +1258,8 @@ export class ThreeWorkbench {
         }
         rig.group.rotation.y = comp.rotationY ?? 0;
       }
-      this.latestStates[comp.id] = comp.state;
+      // The solver sends live values every 50 ms. Saved ones would make motors, LEDs and displays flicker.
+      this.latestStates[comp.id] ??= comp.state;
     }
 
     // Ensure matrices are updated so pin world positions are exact
@@ -1440,6 +1449,13 @@ export class ThreeWorkbench {
       return;
     }
 
+    if (ud.interactType === 'stage-button') {
+      this.stageActiveButtonId = ud.componentId as string;
+      this.controls.enabled = false;
+      this.callbacks.onButtonPressChange(this.stageActiveButtonId, true);
+      return;
+    }
+
     if (ud.interactType === 'stage-counter-btn') {
       this.stageActiveButtonId = 'btn_cnt';
       this.controls.enabled = false;
@@ -1457,7 +1473,7 @@ export class ThreeWorkbench {
     if (ud.interactType === 'stage-car') {
       this.stageDraggingType = 'car';
       this.stageDragStartX = e.clientY;
-      const compId = this.stageProjectId === 'automated-barrier-gate' ? 'us_gate' : 'us1';
+      const compId = STAGE_DISTANCE_SENSOR[this.stageProjectId] ?? 'us1';
       this.stageDragStartVal = this.latestStates[compId]?.distanceCm ?? 45;
       this.controls.enabled = false;
       return;
@@ -1564,8 +1580,9 @@ export class ThreeWorkbench {
     // 0s. Interactive 3D Stage controls (Car distance, Sun height, Dimmer knob)
     if (this.stageDraggingType === 'car') {
       const dy = e.clientY - this.stageDragStartX;
-      const compId = this.stageProjectId === 'automated-barrier-gate' ? 'us_gate' : 'us1';
-      const nextCm = Math.max(5, Math.min(120, Math.round(this.stageDragStartVal + dy * 0.45)));
+      const compId = STAGE_DISTANCE_SENSOR[this.stageProjectId] ?? 'us1';
+      const maxCm = compId === 'us_tank' ? TANK_EMPTY_CM : 120;
+      const nextCm = Math.max(5, Math.min(maxCm, Math.round(this.stageDragStartVal + dy * (maxCm / 270))));
       this.callbacks.onObstacleDistanceChange(compId, nextCm);
       return;
     }

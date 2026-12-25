@@ -1714,4 +1714,482 @@ void loop() {
   delay(1800);
 }`,
   },
+
+  // ─── PROJECT 13: WATER TANK ALARM ─────────────────────────────────────────
+  {
+    id: 'water-tank-alarm',
+    title: 'Water Tank Alarm',
+    subtitle: 'HC-SR04 + Pump Motor + L298N + LCD + Buzzer',
+    difficulty: 'Intermediate',
+    description:
+      'Never let the rooftop tank overflow or run dry! An ultrasonic sensor on the lid measures the water level, the pump switches itself on and off, and the buzzer warns you when the tank is nearly empty or too full.',
+    challengeGoal:
+      'Wire an HC-SR04, LCD, Buzzer, and a pump motor through the L298N so the pump starts below 30% water and stops above 90%.',
+    challengeChecks: {
+      requiredTypes: ['ultrasonic', 'l298n', 'dc-motor', 'lcd1602', 'buzzer'],
+      minWires: 14,
+      codeMustContain: ['readUltrasonic', 'map', 'digitalWrite', 'lcd.print'],
+    },
+    learnGuide: {
+      howItWorks:
+        'The HC-SR04 sits on the tank lid and looks down, so a SHORT distance means a FULL tank. The Arduino uses map() to turn 45 cm (empty) to 5 cm (full) into 0–100%. Below 30% it starts the pump through the L298N driver, and it keeps pumping until 90%.',
+      keyConcepts: [
+        { term: 'Inverted map()', explanation: 'map(dist, 45, 5, 0, 100) flips the scale: less distance to the water gives a higher percentage.' },
+        { term: 'Hysteresis', explanation: 'Using two limits (ON at 30%, OFF at 90%) stops the pump from switching on and off rapidly around a single level.' },
+        { term: 'Motor Driver', explanation: 'An Arduino pin cannot supply enough current for a pump, so the L298N switches the motor power for it.' },
+      ],
+      wiringTable: [
+        { from: '5V / GND', to: 'HC-SR04, L298N, LCD VCC/GND', purpose: 'Powers the sensor, driver and display' },
+        { from: 'D7 / D6', to: 'HC-SR04 TRIG / ECHO', purpose: 'Measures the distance down to the water' },
+        { from: 'D5', to: 'L298N ENA', purpose: 'Pump speed (PWM)' },
+        { from: 'D9 / D10', to: 'L298N IN1 / IN2', purpose: 'Pump on/off and direction' },
+        { from: 'L298N OUT1 / OUT2', to: 'Pump motor', purpose: 'Carries the motor current' },
+        { from: 'D8', to: 'Piezo Buzzer (+)', purpose: 'Low-water and overflow alarm' },
+        { from: 'A4 / A5', to: 'LCD SDA / SCL', purpose: 'I2C data & clock for the display' },
+      ],
+    },
+    components: [
+      { id: 'us_tank', type: 'ultrasonic', label: 'Tank Sensor', position: { x: -4.6, y: 0, z: -2.6 }, state: { distanceCm: 36 } },
+      { id: 'l298n_tank', type: 'l298n', label: 'Pump Driver', position: { x: -1.2, y: 0, z: -2.6 }, state: { l298nPowered: false, channelASpeed: 0, channelBSpeed: 0 } },
+      { id: 'motor_pump', type: 'dc-motor', label: 'Water Pump', position: { x: 1.8, y: 0, z: -2.6 }, state: { motorSpeed: 0 } },
+      { id: 'lcd_tank', type: 'lcd1602', label: 'Level LCD', position: { x: 5.2, y: 0, z: -2.8 }, state: { lcdPowered: false, lcdLines: ['                ', '                '] } },
+      { id: 'buz_tank', type: 'buzzer', label: 'Tank Alarm', position: { x: 8.2, y: 0, z: -2.4 }, state: { buzzerFreq: 0 } },
+    ],
+    wires: [
+      { id: 'wt_5v', from: 'arduino:5V', to: 'bb:rail-top-pos-1', color: '#ef4444' },
+      { id: 'wt_gnd', from: 'arduino:GND1', to: 'bb:rail-top-neg-1', color: '#1e293b' },
+      { id: 'wt_us_v', from: 'comp:us_tank:vcc', to: 'bb:rail-top-pos-2', color: '#ef4444' },
+      { id: 'wt_us_g', from: 'comp:us_tank:gnd', to: 'bb:rail-top-neg-2', color: '#1e293b' },
+      { id: 'wt_us_t', from: 'arduino:D7', to: 'comp:us_tank:trig', color: '#06b6d4' },
+      { id: 'wt_us_e', from: 'arduino:D6', to: 'comp:us_tank:echo', color: '#facc15' },
+      { id: 'wt_dr_v', from: 'comp:l298n_tank:vcc', to: 'bb:rail-top-pos-4', color: '#ef4444' },
+      { id: 'wt_dr_g', from: 'comp:l298n_tank:gnd', to: 'bb:rail-top-neg-4', color: '#1e293b' },
+      { id: 'wt_ena', from: 'arduino:D5', to: 'comp:l298n_tank:ena', color: '#06b6d4' },
+      { id: 'wt_in1', from: 'arduino:D9', to: 'comp:l298n_tank:in1', color: '#f97316' },
+      { id: 'wt_in2', from: 'arduino:D10', to: 'comp:l298n_tank:in2', color: '#facc15' },
+      { id: 'wt_m1', from: 'comp:l298n_tank:out1', to: 'comp:motor_pump:in1', color: '#3b82f6' },
+      { id: 'wt_m2', from: 'comp:l298n_tank:out2', to: 'comp:motor_pump:in2', color: '#38bdf8' },
+      { id: 'wt_lcd_v', from: 'comp:lcd_tank:vcc', to: 'bb:rail-top-pos-8', color: '#ef4444' },
+      { id: 'wt_lcd_g', from: 'comp:lcd_tank:gnd', to: 'bb:rail-top-neg-8', color: '#1e293b' },
+      { id: 'wt_sda', from: 'arduino:A4', to: 'comp:lcd_tank:sda', color: '#22c55e' },
+      { id: 'wt_scl', from: 'arduino:A5', to: 'comp:lcd_tank:scl', color: '#facc15' },
+      { id: 'wt_bz_p', from: 'arduino:D8', to: 'comp:buz_tank:pos', color: '#a855f7' },
+      { id: 'wt_bz_n', from: 'comp:buz_tank:neg', to: 'bb:rail-top-neg-11', color: '#1e293b' },
+    ],
+    blocks: [
+      { id: 'wt_b1', section: 'setup', kind: 'serialBegin', params: { baud: 9600 } },
+      { id: 'wt_b2', section: 'setup', kind: 'pinMode', params: { pin: 9, mode: 'OUTPUT' } },
+      { id: 'wt_b3', section: 'setup', kind: 'pinMode', params: { pin: 10, mode: 'OUTPUT' } },
+      { id: 'wt_b4', section: 'setup', kind: 'analogWrite', params: { pin: 5, value: 255 } },
+      { id: 'wt_b5', section: 'loop', kind: 'readUltrasonic', params: { varName: 'dist', trig: 7, echo: 6 } },
+      { id: 'wt_b6', section: 'loop', kind: 'mapVar', params: { outVar: 'level', inVar: 'dist', inMin: 45, inMax: 5, outMin: 0, outMax: 100 } },
+      { id: 'wt_b7', section: 'loop', kind: 'lcdClear', params: {} },
+      { id: 'wt_b8', section: 'loop', kind: 'lcdPrint', params: { text: '="Water: " + String(level) + "%"' } },
+      {
+        id: 'wt_b9',
+        section: 'loop',
+        kind: 'ifBlock',
+        params: { condition: 'level < 30' },
+        thenBlocks: [
+          { id: 'wt_b9a', section: 'loop', kind: 'digitalWrite', params: { pin: 9, value: 'HIGH' } },
+          { id: 'wt_b9b', section: 'loop', kind: 'serialPrint', params: { text: 'Low water: pump ON' } },
+        ],
+        elseBlocks: [],
+      },
+      {
+        id: 'wt_b10',
+        section: 'loop',
+        kind: 'ifBlock',
+        params: { condition: 'level >= 90' },
+        thenBlocks: [
+          { id: 'wt_b10a', section: 'loop', kind: 'digitalWrite', params: { pin: 9, value: 'LOW' } },
+          { id: 'wt_b10b', section: 'loop', kind: 'serialPrint', params: { text: 'Tank full: pump OFF' } },
+        ],
+        elseBlocks: [],
+      },
+      {
+        id: 'wt_b11',
+        section: 'loop',
+        kind: 'ifBlock',
+        params: { condition: 'level <= 15 || level >= 95' },
+        thenBlocks: [{ id: 'wt_b11a', section: 'loop', kind: 'tone', params: { pin: 8, freq: 1200 } }],
+        elseBlocks: [{ id: 'wt_b11b', section: 'loop', kind: 'noTone', params: { pin: 8 } }],
+      },
+      { id: 'wt_b12', section: 'loop', kind: 'delay', params: { ms: 300 } },
+    ],
+    code: `// Project 13: Water Tank Alarm
+// Drag the obstacle cube: closer to the sensor = more water in the tank!
+#include <LiquidCrystal_I2C.h>
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+
+const int EMPTY_CM = 45;  // distance to the bottom of the tank
+const int FULL_CM = 5;    // distance when the tank is full
+const int PUMP_SPEED = 5; // L298N ENA
+const int PUMP_IN1 = 9;
+const int PUMP_IN2 = 10;
+const int BUZZER = 8;
+
+bool pumpOn = false;
+
+void setPump(bool on) {
+  pumpOn = on;
+  digitalWrite(PUMP_IN1, on ? HIGH : LOW);
+  digitalWrite(PUMP_IN2, LOW);
+  analogWrite(PUMP_SPEED, on ? 255 : 0);
+}
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(PUMP_SPEED, OUTPUT);
+  pinMode(PUMP_IN1, OUTPUT);
+  pinMode(PUMP_IN2, OUTPUT);
+  lcd.init();
+  lcd.backlight();
+  setPump(false);
+  Serial.println("Water Tank Alarm Ready!");
+}
+
+void loop() {
+  int dist = readUltrasonic(7, 6);
+  int level = constrain(map(dist, EMPTY_CM, FULL_CM, 0, 100), 0, 100);
+
+  // Two limits (hysteresis) stop the pump from flickering on and off
+  if (level < 30) setPump(true);
+  if (level >= 90) setPump(false);
+
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  lcd.print("Water: " + String(level) + "%");
+  lcd.setCursor(0, 1);
+  if (level >= 95) lcd.print("OVERFLOW ALERT!");
+  else if (pumpOn) lcd.print("Pump: FILLING");
+  else lcd.print("Pump: OFF");
+  Serial.println("Level=" + String(level) + "% Pump=" + String(pumpOn));
+
+  if (level <= 15 || level >= 95) {
+    tone(BUZZER, level >= 95 ? 2000 : 900);
+    delay(120);
+    noTone(BUZZER);
+  }
+  delay(200);
+}`,
+  },
+
+  // ─── PROJECT 14: AUTOMATIC TEMPERATURE FAN ────────────────────────────────
+  {
+    id: 'automatic-temperature-fan',
+    title: 'Automatic Temperature Fan',
+    subtitle: 'DHT11 + L298N + DC Motor + OLED',
+    difficulty: 'Intermediate',
+    description:
+      'A fan that feels the heat! The DHT11 reads the room temperature, and the fan starts by itself at 28°C and spins faster as the room gets hotter. The OLED shows the temperature and the fan speed.',
+    challengeGoal:
+      'Wire a DHT11, an OLED, and a DC motor through the L298N so the fan starts at 28°C and speeds up with the temperature using PWM.',
+    challengeChecks: {
+      requiredTypes: ['dht11', 'l298n', 'dc-motor', 'oled128x64'],
+      minWires: 14,
+      codeMustContain: ['readTemperature', 'map', 'analogWrite', 'oled.print'],
+    },
+    learnGuide: {
+      howItWorks:
+        'The DHT11 sends the room temperature to pin D4. Below 28°C the fan stays off. Above that, map() turns 28–45°C into a PWM value from 110 to 255 on the L298N ENA pin, so a hotter room gives a faster fan.',
+      keyConcepts: [
+        { term: 'PWM Speed Control', explanation: 'analogWrite(5, 110–255) switches the motor power on and off very quickly; a longer ON time makes the fan faster.' },
+        { term: 'Minimum Motor PWM', explanation: 'A real motor only hums at a very low PWM value, so the speed range starts at 110 instead of 0.' },
+        { term: 'constrain()', explanation: 'Keeps the PWM value between 110 and 255 even when the temperature goes above 45°C.' },
+      ],
+      wiringTable: [
+        { from: '5V / GND', to: 'DHT11, L298N, OLED VCC/GND', purpose: 'Powers all modules' },
+        { from: 'D4', to: 'DHT11 DATA', purpose: 'Reads the room temperature' },
+        { from: 'D5', to: 'L298N ENA', purpose: 'Fan speed (PWM)' },
+        { from: 'D8 / D9', to: 'L298N IN1 / IN2', purpose: 'Fan direction' },
+        { from: 'L298N OUT1 / OUT2', to: 'Fan motor', purpose: 'Carries the motor current' },
+        { from: 'A4 / A5', to: 'OLED SDA / SCL', purpose: 'I2C data & clock bus' },
+      ],
+    },
+    components: [
+      { id: 'dht_fan', type: 'dht11', label: 'Room Sensor', position: { x: -4.4, y: 0, z: -2.2 }, state: { temperature: 32, humidity: 55 } },
+      { id: 'l298n_fan', type: 'l298n', label: 'Fan Driver', position: { x: -1.2, y: 0, z: -2.6 }, state: { l298nPowered: false, channelASpeed: 0, channelBSpeed: 0 } },
+      { id: 'motor_fan', type: 'dc-motor', label: 'Fan Motor', position: { x: 1.8, y: 0, z: -2.6 }, state: { motorSpeed: 0 } },
+      { id: 'oled_fan', type: 'oled128x64', label: 'Fan Display', position: { x: 5.2, y: 0, z: -2.4 }, state: { oledPowered: false } },
+    ],
+    wires: [
+      { id: 'tf_5v', from: 'arduino:5V', to: 'bb:rail-top-pos-1', color: '#ef4444' },
+      { id: 'tf_gnd', from: 'arduino:GND1', to: 'bb:rail-top-neg-1', color: '#1e293b' },
+      { id: 'tf_dht_v', from: 'comp:dht_fan:vcc', to: 'bb:rail-top-pos-2', color: '#ef4444' },
+      { id: 'tf_dht_g', from: 'comp:dht_fan:gnd', to: 'bb:rail-top-neg-2', color: '#1e293b' },
+      { id: 'tf_dht_d', from: 'arduino:D4', to: 'comp:dht_fan:data', color: '#06b6d4' },
+      { id: 'tf_dr_v', from: 'comp:l298n_fan:vcc', to: 'bb:rail-top-pos-4', color: '#ef4444' },
+      { id: 'tf_dr_g', from: 'comp:l298n_fan:gnd', to: 'bb:rail-top-neg-4', color: '#1e293b' },
+      { id: 'tf_ena', from: 'arduino:D5', to: 'comp:l298n_fan:ena', color: '#a855f7' },
+      { id: 'tf_in1', from: 'arduino:D8', to: 'comp:l298n_fan:in1', color: '#f97316' },
+      { id: 'tf_in2', from: 'arduino:D9', to: 'comp:l298n_fan:in2', color: '#facc15' },
+      { id: 'tf_m1', from: 'comp:l298n_fan:out1', to: 'comp:motor_fan:in1', color: '#3b82f6' },
+      { id: 'tf_m2', from: 'comp:l298n_fan:out2', to: 'comp:motor_fan:in2', color: '#38bdf8' },
+      { id: 'tf_ol_v', from: 'comp:oled_fan:vcc', to: 'bb:rail-top-pos-8', color: '#ef4444' },
+      { id: 'tf_ol_g', from: 'comp:oled_fan:gnd', to: 'bb:rail-top-neg-8', color: '#1e293b' },
+      { id: 'tf_sda', from: 'arduino:A4', to: 'comp:oled_fan:sda', color: '#22c55e' },
+      { id: 'tf_scl', from: 'arduino:A5', to: 'comp:oled_fan:scl', color: '#facc15' },
+    ],
+    blocks: [
+      { id: 'tf_b1', section: 'setup', kind: 'serialBegin', params: { baud: 9600 } },
+      { id: 'tf_b2', section: 'setup', kind: 'pinMode', params: { pin: 5, mode: 'OUTPUT' } },
+      { id: 'tf_b3', section: 'setup', kind: 'pinMode', params: { pin: 8, mode: 'OUTPUT' } },
+      { id: 'tf_b4', section: 'setup', kind: 'pinMode', params: { pin: 9, mode: 'OUTPUT' } },
+      { id: 'tf_b5', section: 'setup', kind: 'digitalWrite', params: { pin: 8, value: 'HIGH' } },
+      { id: 'tf_b6', section: 'loop', kind: 'setVar', params: { varName: 'temp', value: 'dht.readTemperature(4)' } },
+      {
+        id: 'tf_b7',
+        section: 'loop',
+        kind: 'ifBlock',
+        params: { condition: 'temp >= 28' },
+        thenBlocks: [
+          { id: 'tf_b7a', section: 'loop', kind: 'mapVar', params: { outVar: 'speed', inVar: 'temp', inMin: 28, inMax: 50, outMin: 110, outMax: 255 } },
+          { id: 'tf_b7b', section: 'loop', kind: 'analogWrite', params: { pin: 5, value: 'speed' } },
+        ],
+        elseBlocks: [{ id: 'tf_b7c', section: 'loop', kind: 'analogWrite', params: { pin: 5, value: 0 } }],
+      },
+      { id: 'tf_b8', section: 'loop', kind: 'serialPrint', params: { text: '="Temp: " + String(temp) + " C"' } },
+      { id: 'tf_b9', section: 'loop', kind: 'delay', params: { ms: 300 } },
+    ],
+    code: `// Project 14: Automatic Temperature Fan
+// Tap the blue DHT11 sensor and raise the temperature to speed up the fan!
+
+const int FAN_SPEED = 5; // L298N ENA (PWM)
+const int FAN_IN1 = 8;
+const int FAN_IN2 = 9;
+const int START_TEMP = 28;
+const int MAX_TEMP = 45;
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(FAN_SPEED, OUTPUT);
+  pinMode(FAN_IN1, OUTPUT);
+  pinMode(FAN_IN2, OUTPUT);
+  digitalWrite(FAN_IN1, HIGH);
+  digitalWrite(FAN_IN2, LOW);
+  Serial.println("Automatic Fan Ready!");
+}
+
+void loop() {
+  int temp = dht.readTemperature(4);
+
+  int speed = 0;
+  if (temp >= START_TEMP) {
+    speed = constrain(map(temp, START_TEMP, MAX_TEMP, 110, 255), 110, 255);
+  }
+  analogWrite(FAN_SPEED, speed);
+
+  int percent = map(speed, 0, 255, 0, 100);
+  oled.clear();
+  oled.setCursor(0, 12);
+  oled.print("AUTO FAN");
+  oled.setCursor(0, 28);
+  oled.print("Temp: " + String(temp) + " C");
+  oled.setCursor(0, 42);
+  oled.print(speed > 0 ? "Fan : " + String(percent) + " %" : "Fan : OFF");
+  oled.drawRect(4, 50, map(percent, 0, 100, 4, 116), 10);
+  oled.display();
+
+  Serial.println("Temp=" + String(temp) + "C Fan=" + String(percent) + "%");
+  delay(300);
+}`,
+  },
+
+  // ─── PROJECT 15: PASSWORD DOOR LOCK ───────────────────────────────────────
+  {
+    id: 'password-door-lock',
+    title: 'Password Door Lock',
+    subtitle: '3 Buttons + SG90 Servo + LCD + Buzzer',
+    difficulty: 'Advanced',
+    description:
+      'Build a digital lock with a secret code! Press the three buttons in the right order (1-3-2-1) and the servo opens the door for 4 seconds. Three wrong tries lock the keypad.',
+    challengeGoal:
+      'Wire 3 buttons to D2, D3, D4, a servo to D9, a buzzer to D8, and an LCD so that only the correct 4-press code opens the door.',
+    challengeChecks: {
+      requiredTypes: ['button', 'servo', 'lcd1602', 'buzzer'],
+      minWires: 14,
+      codeMustContain: ['digitalRead', 'write', 'lcd.print', 'tone'],
+    },
+    learnGuide: {
+      howItWorks:
+        'The secret code is stored in an array. Each button press is saved in a second array, and after 4 presses a for loop compares the two, one number at a time. If every number matches, the servo turns to 90° and opens the door. After 3 wrong codes the keypad stops working for 5 seconds.',
+      keyConcepts: [
+        { term: 'Arrays', explanation: 'int secret[4] = {1, 3, 2, 1}; keeps four numbers under one name. secret[0] is the first one.' },
+        { term: 'Waiting for Release', explanation: 'while (digitalRead(pin) == LOW) waits until you let go, so one long press is not counted many times.' },
+        { term: 'Lockout', explanation: 'Blocking the keypad after 3 wrong tries makes guessing the code very slow — phones and ATMs do the same.' },
+      ],
+      wiringTable: [
+        { from: 'D2 / D3 / D4', to: 'Button 1 / 2 / 3', purpose: 'Keypad inputs (INPUT_PULLUP)' },
+        { from: 'GND', to: 'Other side of every button', purpose: 'A pressed button reads LOW' },
+        { from: 'D9', to: 'Servo SIG', purpose: 'Moves the door: 0° locked, 90° open' },
+        { from: 'D8', to: 'Piezo Buzzer (+)', purpose: 'Key beep, success and error sounds' },
+        { from: 'A4 / A5', to: 'LCD SDA / SCL', purpose: 'I2C data & clock for the display' },
+        { from: '5V / GND', to: 'Servo & LCD VCC/GND', purpose: 'Powers the servo and display' },
+      ],
+    },
+    components: [
+      { id: 'btn_k1', type: 'button', label: 'Key 1', position: { x: -4.8, y: 0, z: -2.0 }, state: { pressed: false } },
+      { id: 'btn_k2', type: 'button', label: 'Key 2', position: { x: -3.2, y: 0, z: -2.0 }, state: { pressed: false } },
+      { id: 'btn_k3', type: 'button', label: 'Key 3', position: { x: -1.6, y: 0, z: -2.0 }, state: { pressed: false } },
+      { id: 'servo_door', type: 'servo', label: 'Door Servo', position: { x: 0.8, y: 0, z: -2.4 }, state: { servoAngle: 0 } },
+      { id: 'lcd_door', type: 'lcd1602', label: 'Lock LCD', position: { x: 4.4, y: 0, z: -2.8 }, state: { lcdPowered: false, lcdLines: ['                ', '                '] } },
+      { id: 'buz_door', type: 'buzzer', label: 'Lock Beeper', position: { x: 7.6, y: 0, z: -2.4 }, state: { buzzerFreq: 0 } },
+    ],
+    wires: [
+      { id: 'dl_5v', from: 'arduino:5V', to: 'bb:rail-top-pos-1', color: '#ef4444' },
+      { id: 'dl_gnd', from: 'arduino:GND1', to: 'bb:rail-top-neg-1', color: '#1e293b' },
+      { id: 'dl_k1', from: 'arduino:D2', to: 'comp:btn_k1:p1', color: '#06b6d4' },
+      { id: 'dl_k1g', from: 'comp:btn_k1:p2', to: 'bb:rail-top-neg-2', color: '#1e293b' },
+      { id: 'dl_k2', from: 'arduino:D3', to: 'comp:btn_k2:p1', color: '#22c55e' },
+      { id: 'dl_k2g', from: 'comp:btn_k2:p2', to: 'bb:rail-top-neg-3', color: '#1e293b' },
+      { id: 'dl_k3', from: 'arduino:D4', to: 'comp:btn_k3:p1', color: '#facc15' },
+      { id: 'dl_k3g', from: 'comp:btn_k3:p2', to: 'bb:rail-top-neg-4', color: '#1e293b' },
+      { id: 'dl_sv_v', from: 'comp:servo_door:vcc', to: 'bb:rail-top-pos-6', color: '#ef4444' },
+      { id: 'dl_sv_g', from: 'comp:servo_door:gnd', to: 'bb:rail-top-neg-6', color: '#1e293b' },
+      { id: 'dl_sv_s', from: 'arduino:D9', to: 'comp:servo_door:sig', color: '#f97316' },
+      { id: 'dl_lcd_v', from: 'comp:lcd_door:vcc', to: 'bb:rail-top-pos-9', color: '#ef4444' },
+      { id: 'dl_lcd_g', from: 'comp:lcd_door:gnd', to: 'bb:rail-top-neg-9', color: '#1e293b' },
+      { id: 'dl_sda', from: 'arduino:A4', to: 'comp:lcd_door:sda', color: '#22c55e' },
+      { id: 'dl_scl', from: 'arduino:A5', to: 'comp:lcd_door:scl', color: '#facc15' },
+      { id: 'dl_bz_p', from: 'arduino:D8', to: 'comp:buz_door:pos', color: '#a855f7' },
+      { id: 'dl_bz_n', from: 'comp:buz_door:neg', to: 'bb:rail-top-neg-11', color: '#1e293b' },
+    ],
+    blocks: [
+      { id: 'dl_b0', section: 'setup', kind: 'comment', params: { text: 'Simple 2-step lock: press key 1, then hold key 3' } },
+      { id: 'dl_b1', section: 'setup', kind: 'serialBegin', params: { baud: 9600 } },
+      { id: 'dl_b2', section: 'setup', kind: 'pinMode', params: { pin: 2, mode: 'INPUT_PULLUP' } },
+      { id: 'dl_b3', section: 'setup', kind: 'pinMode', params: { pin: 4, mode: 'INPUT_PULLUP' } },
+      { id: 'dl_b4', section: 'setup', kind: 'servoAttach', params: { pin: 9 } },
+      { id: 'dl_b5', section: 'setup', kind: 'servoWrite', params: { angle: 0 } },
+      { id: 'dl_b6', section: 'loop', kind: 'readDigital', params: { varName: 'key1', pin: 2 } },
+      {
+        id: 'dl_b7',
+        section: 'loop',
+        kind: 'ifBlock',
+        params: { condition: 'key1 == LOW' },
+        thenBlocks: [
+          { id: 'dl_b7a', section: 'loop', kind: 'lcdClear', params: {} },
+          { id: 'dl_b7b', section: 'loop', kind: 'lcdPrint', params: { text: 'Now hold key 3' } },
+          { id: 'dl_b7c', section: 'loop', kind: 'delay', params: { ms: 1500 } },
+          { id: 'dl_b7d', section: 'loop', kind: 'readDigital', params: { varName: 'key3', pin: 4 } },
+          { id: 'dl_b7e', section: 'loop', kind: 'lcdClear', params: {} },
+          {
+            id: 'dl_b7f',
+            section: 'loop',
+            kind: 'ifBlock',
+            params: { condition: 'key3 == LOW' },
+            thenBlocks: [
+              { id: 'dl_b7g', section: 'loop', kind: 'lcdPrint', params: { text: 'DOOR OPEN' } },
+              { id: 'dl_b7h', section: 'loop', kind: 'servoWrite', params: { angle: 90 } },
+              { id: 'dl_b7i', section: 'loop', kind: 'delay', params: { ms: 4000 } },
+              { id: 'dl_b7j', section: 'loop', kind: 'servoWrite', params: { angle: 0 } },
+              { id: 'dl_b7k', section: 'loop', kind: 'lcdClear', params: {} },
+            ],
+            elseBlocks: [
+              { id: 'dl_b7l', section: 'loop', kind: 'lcdPrint', params: { text: 'WRONG CODE' } },
+              { id: 'dl_b7m', section: 'loop', kind: 'tone', params: { pin: 8, freq: 200 } },
+              { id: 'dl_b7n', section: 'loop', kind: 'delay', params: { ms: 400 } },
+              { id: 'dl_b7o', section: 'loop', kind: 'noTone', params: { pin: 8 } },
+            ],
+          },
+        ],
+        elseBlocks: [],
+      },
+      { id: 'dl_b8', section: 'loop', kind: 'delay', params: { ms: 50 } },
+    ],
+    code: `// Project 15: Password Door Lock
+// Secret code: 1-3-2-1. Change it in the secret[] array!
+#include <Servo.h>
+#include <LiquidCrystal_I2C.h>
+
+Servo door;
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+
+const int CODE_LENGTH = 4;
+int secret[CODE_LENGTH] = {1, 3, 2, 1};
+int entered[CODE_LENGTH];
+int keyPins[3] = {2, 3, 4};
+
+int count = 0;      // how many keys were pressed so far
+int wrongTries = 0;
+
+void showPrompt() {
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  lcd.print("ENTER CODE:");
+  lcd.setCursor(0, 1);
+  for (int i = 0; i < count; i++) lcd.print("*");
+}
+
+void beep(int freq, int ms) {
+  tone(8, freq);
+  delay(ms);
+  noTone(8);
+}
+
+bool codeIsCorrect() {
+  for (int i = 0; i < CODE_LENGTH; i++) {
+    if (entered[i] != secret[i]) return false;
+  }
+  return true;
+}
+
+void openDoor() {
+  wrongTries = 0;
+  Serial.println("Correct code: door open");
+  lcd.clear();
+  lcd.print("WELCOME HOME!");
+  door.write(90);
+  beep(1500, 200);
+  delay(4000);
+  door.write(0);
+  Serial.println("Door locked");
+}
+
+void rejectCode() {
+  wrongTries++;
+  Serial.println("Wrong code, try " + String(wrongTries));
+  lcd.clear();
+  lcd.print("WRONG CODE!");
+  beep(200, 500);
+  if (wrongTries >= 3) {
+    lcd.setCursor(0, 1);
+    lcd.print("LOCKED: WAIT 5s");
+    Serial.println("Keypad locked for 5 seconds");
+    delay(5000);
+    wrongTries = 0;
+  }
+}
+
+void setup() {
+  Serial.begin(9600);
+  for (int i = 0; i < 3; i++) pinMode(keyPins[i], INPUT_PULLUP);
+  door.attach(9);
+  door.write(0);
+  lcd.init();
+  lcd.backlight();
+  showPrompt();
+  Serial.println("Door lock ready. Enter the code!");
+}
+
+void loop() {
+  for (int i = 0; i < 3; i++) {
+    if (digitalRead(keyPins[i]) == LOW) {
+      entered[count] = i + 1;
+      count++;
+      showPrompt();
+      beep(1000, 60);
+      while (digitalRead(keyPins[i]) == LOW) delay(10); // wait for release
+    }
+    if (count == CODE_LENGTH) {
+      if (codeIsCorrect()) openDoor();
+      else rejectCode();
+      count = 0;
+      showPrompt();
+    }
+  }
+  delay(20);
+}`,
+  },
 ];

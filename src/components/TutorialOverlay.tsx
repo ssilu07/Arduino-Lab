@@ -2,12 +2,13 @@
  * TutorialOverlay.tsx
  * Interactive per-project 3D Guided Tour & Hint Coach-Mark Overlay.
  * Provides tailored 4-step walkthroughs, explanations, 3D dotted Bezier wire demos,
- * 3D component spotlight rings, and pro hints for all 9 ArduinoLab 3D projects.
+ * 3D component spotlight rings, and pro hints for the ArduinoLab 3D projects.
  */
 
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, Hand, Lightbulb, Sparkles, X } from 'lucide-react';
 import { PinRef } from '../types/circuit';
+import { localizeTourStep, t } from '../i18n';
 
 export interface TutorialStepConfig {
   id: string;
@@ -357,6 +358,117 @@ export const PROJECT_TUTORIALS: Record<string, TutorialStepConfig[]> = {
       targetSelector: '[data-tour="stage-btn"]',
     },
   ],
+
+  'water-tank-alarm': [
+    {
+      id: 'run-sim',
+      title: 'Step 1 · Start the Tank Controller',
+      instruction:
+        'Tap RUN. The HC-SR04 (D7/D6) measures the gap to the water, the LCD shows the level, and the pump starts because the tank is below 30%.',
+      hint: 'A SHORT distance means a FULL tank, because the sensor looks down from the lid.',
+      targetSelector: '[data-tour="run-btn"]',
+    },
+    {
+      id: 'drag-3d',
+      title: 'Step 2 · Change the Water Level',
+      instruction:
+        'Drag the orange cube away from the sensor to empty the tank, then watch the pump fill it again. At 90% it stops by itself!',
+      hint: 'Below 15% or above 95% the buzzer sounds an alarm.',
+      sceneCue: 'Drag the orange cube to change the water level',
+      guide: { mode: 'drag-demo', componentId: 'us_tank' },
+    },
+    {
+      id: 'wire-3d',
+      title: 'Step 3 · Pump Control Wire (D9)',
+      instruction:
+        'The dotted arc shows D9 connected to L298N IN1. HIGH starts the pump, LOW stops it. ENA (D5) sets the speed.',
+      hint: 'Never connect a pump directly to an Arduino pin: it needs too much current.',
+      sceneCue: 'Arduino D9 → L298N IN1',
+      guide: { mode: 'wire-demo', pinA: 'arduino:D9', pinB: 'comp:l298n_tank:in1' },
+    },
+    {
+      id: 'stage-view',
+      title: 'Step 4 · Open the 3D Rooftop Tank',
+      instruction:
+        'Tap "3D Scene" to see the real tank fill up. Tap "Use Water" to drain it or drag the water up and down!',
+      hint: 'The orange ring marks 30% and the green ring marks 90%.',
+      targetSelector: '[data-tour="stage-btn"]',
+    },
+  ],
+
+  'automatic-temperature-fan': [
+    {
+      id: 'run-sim',
+      title: 'Step 1 · Start the Smart Fan',
+      instruction:
+        'Tap RUN. The DHT11 (D4) reads the room temperature, and the fan motor starts because the room is hotter than 28°C.',
+      hint: 'The OLED shows the live temperature and the fan speed in percent.',
+      targetSelector: '[data-tour="run-btn"]',
+    },
+    {
+      id: 'drag-3d',
+      title: 'Step 2 · Heat Up the Room',
+      instruction:
+        'Tap the blue DHT11 sensor and move the Temperature slider. The hotter the room, the faster the motor spins!',
+      hint: 'Go below 28°C and the fan switches itself off.',
+      sceneCue: 'Tap the DHT11 Sensor to change the temperature',
+      guide: { mode: 'drag-demo', componentId: 'dht_fan' },
+    },
+    {
+      id: 'wire-3d',
+      title: 'Step 3 · Speed Control Wire (D5)',
+      instruction:
+        'The dotted arc shows D5~ connected to L298N ENA. Its PWM signal sets how fast the motor spins.',
+      hint: 'Only pins marked with (~) can create PWM signals.',
+      sceneCue: 'Arduino D5 (PWM) → L298N ENA',
+      guide: { mode: 'wire-demo', pinA: 'arduino:D5', pinB: 'comp:l298n_fan:ena' },
+    },
+    {
+      id: 'stage-view',
+      title: 'Step 4 · Open the 3D Room',
+      instruction:
+        'Tap "3D Scene" to see the fan in a real room. Move the temperature slider and watch the ribbons fly!',
+      hint: 'The sky in the window turns orange on a hot day.',
+      targetSelector: '[data-tour="stage-btn"]',
+    },
+  ],
+
+  'password-door-lock': [
+    {
+      id: 'run-sim',
+      title: 'Step 1 · Arm the Door Lock',
+      instruction:
+        'Tap RUN. The LCD asks for the code and the servo (D9) keeps the door locked at 0°.',
+      hint: 'Turn the sound on to hear a beep for every key.',
+      targetSelector: '[data-tour="run-btn"]',
+    },
+    {
+      id: 'drag-3d',
+      title: 'Step 2 · Enter the Secret Code',
+      instruction:
+        'Tap the 3 buttons in this order: 1, 3, 2, 1. The LCD shows a star for each key and then the servo opens the door!',
+      hint: 'Try a wrong code 3 times: the keypad locks for 5 seconds.',
+      sceneCue: 'Tap the 3D buttons: 1 → 3 → 2 → 1',
+      guide: { mode: 'drag-demo', componentId: 'btn_k1' },
+    },
+    {
+      id: 'wire-3d',
+      title: 'Step 3 · Button Wiring (D2)',
+      instruction:
+        'The dotted arc shows D2 connected to Key 1. The other side goes to GND, so a pressed key reads LOW.',
+      hint: 'INPUT_PULLUP keeps the pin HIGH while nobody presses the key.',
+      sceneCue: 'Arduino D2 → Key 1',
+      guide: { mode: 'wire-demo', pinA: 'arduino:D2', pinB: 'comp:btn_k1:p1' },
+    },
+    {
+      id: 'stage-view',
+      title: 'Step 4 · Open the 3D Front Door',
+      instruction:
+        'Tap "3D Scene", press the big keys 1-3-2-1 and watch the front door swing open!',
+      hint: 'Change the numbers in secret[] in the Code tab to set your own code.',
+      targetSelector: '[data-tour="stage-btn"]',
+    },
+  ],
 };
 
 export const TUTORIAL_STEPS: TutorialStepConfig[] = PROJECT_TUTORIALS['smart-traffic-light'];
@@ -388,7 +500,7 @@ export const TutorialOverlay: React.FC<TutorialOverlayProps> = ({
 }) => {
   const [rect, setRect] = useState<DOMRect | null>(null);
   const steps = getProjectTutorialSteps(projectId);
-  const step = steps[stepIndex];
+  const step = steps[stepIndex] && localizeTourStep(projectId in PROJECT_TUTORIALS ? projectId : 'smart-traffic-light', steps[stepIndex]);
   const isFreeProject = projectId === 'smart-traffic-light';
 
   useEffect(() => {
@@ -447,9 +559,7 @@ export const TutorialOverlay: React.FC<TutorialOverlayProps> = ({
             }`}
           >
             <div className="px-2 py-1 rounded-full bg-amber-400 text-slate-950 shadow-lg flex items-center gap-1 text-[10px] font-extrabold">
-              <Hand className="w-3.5 h-3.5" />
-              TAP
-            </div>
+              <Hand className="w-3.5 h-3.5" />{t('TAP')}</div>
           </div>
         </div>
       )}
@@ -476,7 +586,7 @@ export const TutorialOverlay: React.FC<TutorialOverlayProps> = ({
                     : 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/40'
                 }`}
               >
-                {isFreeProject ? 'FREE' : 'GUIDE'}
+                {isFreeProject ? t('FREE') : t('GUIDE')}
               </span>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
@@ -486,7 +596,7 @@ export const TutorialOverlay: React.FC<TutorialOverlayProps> = ({
               <button
                 onClick={onSkip}
                 className="p-1 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white transition-colors"
-                title="Close Tutorial"
+                title={t('Close Tutorial')}
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -518,16 +628,14 @@ export const TutorialOverlay: React.FC<TutorialOverlayProps> = ({
               <button
                 onClick={onSkip}
                 className="text-[11px] text-slate-400 hover:text-slate-200 font-medium px-2 py-1"
-              >
-                Skip
-              </button>
+              >{t('Skip')}</button>
               {stepIndex > 0 && (
                 <button
                   onClick={onPrev}
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold"
                 >
                   <ArrowLeft className="w-3 h-3" />
-                  <span>Back</span>
+                  <span>{t('Back')}</span>
                 </button>
               )}
             </div>
@@ -535,7 +643,7 @@ export const TutorialOverlay: React.FC<TutorialOverlayProps> = ({
               onClick={onNext}
               className="btn-3d btn-3d-amber inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl font-display font-bold text-xs"
             >
-              <span>{isLast ? 'Finish!' : 'Next'}</span>
+              <span>{isLast ? t('Finish!') : t('Next')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>

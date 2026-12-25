@@ -15,7 +15,7 @@ on:
       track:
         description: 'Google Play Release Track'
         required: true
-        default: 'production'
+        default: 'internal'
         type: choice
         options:
           - production
@@ -87,6 +87,9 @@ jobs:
       - name: Install NPM Dependencies
         run: npm ci || npm install
 
+      - name: Run Tests
+        run: npm test
+
       - name: Build Web Application
         run: npm run build
 
@@ -127,7 +130,8 @@ jobs:
           elif [ -n "$VAR_PLAY_TRACK" ]; then
             TRACK="$VAR_PLAY_TRACK"
           else
-            TRACK="production"
+            # Safe default: a push only reaches internal testers. Promote to production by hand.
+            TRACK="internal"
           fi
 
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "$INPUT_STATUS" ]; then

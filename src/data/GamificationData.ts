@@ -562,6 +562,82 @@ export const PROJECT_QUIZZES: Record<string, QuizQuestion[]> = {
       explanation: 'With INPUT_PULLUP enabled, pin D2 floats HIGH when unpressed and drops to LOW as soon as the button shorts it to GND.',
     },
   ],
+
+  'water-tank-alarm': [
+    {
+      id: 'wta-q1',
+      question: 'The ultrasonic sensor is on the tank lid, looking down. What does a SHORT distance mean?',
+      options: [
+        'The tank is nearly empty',
+        'The tank is nearly full',
+        'The pump is broken',
+        'The water is hot',
+      ],
+      correctIndex: 1,
+      explanation: 'The sensor measures the gap between the lid and the water. As the water rises, that gap gets smaller.',
+    },
+    {
+      id: 'wta-q2',
+      question: 'Why does the pump start below 30% but stop only above 90%?',
+      options: [
+        'The LCD can only show these two numbers',
+        'The sensor cannot measure between 30% and 90%',
+        'Two separate limits stop the pump from switching on and off again and again',
+        'It makes the buzzer louder',
+      ],
+      correctIndex: 2,
+      explanation: 'This is called hysteresis. With one limit, small ripples in the water would make the pump switch rapidly and wear it out.',
+    },
+  ],
+
+  'automatic-temperature-fan': [
+    {
+      id: 'atf-q1',
+      question: 'How does the Arduino make the fan spin faster when the room gets hotter?',
+      options: [
+        'It sends a higher PWM value to the L298N ENA pin',
+        'It raises the 5V pin to 12V',
+        'It swaps the IN1 and IN2 wires',
+        'It prints a bigger number on the OLED',
+      ],
+      correctIndex: 0,
+      explanation: 'A higher PWM value keeps the motor power ON for more of each cycle, so the fan turns faster.',
+    },
+    {
+      id: 'atf-q2',
+      question: 'Why is the fan motor connected through the L298N and not directly to an Arduino pin?',
+      options: [
+        'The L298N measures the temperature',
+        'A motor needs much more current than an Arduino pin can safely give',
+        'Arduino pins only work with displays',
+        'It makes the wires shorter',
+      ],
+      correctIndex: 1,
+      explanation: 'An Arduino Uno pin should supply only about 20 mA. A motor needs far more, so the driver handles the power.',
+    },
+  ],
+
+  'password-door-lock': [
+    {
+      id: 'pdl-q1',
+      question: 'With int secret[4] = {1, 3, 2, 1}; what is the value of secret[1]?',
+      options: ['1', '2', '3', '4'],
+      correctIndex: 2,
+      explanation: 'Array positions start at 0. So secret[0] is 1 and secret[1] is the second number, 3.',
+    },
+    {
+      id: 'pdl-q2',
+      question: 'Why does the sketch wait until the button is released before it reads the next key?',
+      options: [
+        'So one long press is not counted as many presses',
+        'So the servo can cool down',
+        'So the LCD can turn off',
+        'Because buttons only work once',
+      ],
+      correctIndex: 0,
+      explanation: 'loop() runs many times each second. Without waiting for the release, holding one key would fill the whole code.',
+    },
+  ],
 };
 
 export const QUIZ_XP_REWARD = 25;

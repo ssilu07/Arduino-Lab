@@ -25,6 +25,7 @@ import {
 } from '../data/GamificationData';
 import { audioSynth } from '../engine/AudioSynth';
 import { NativeBridge } from '../utils/NativeBridge';
+import { t } from '../i18n';
 
 interface MicroQuizCardProps {
   projectId: string;
@@ -119,9 +120,7 @@ export const MicroQuizCard: React.FC<MicroQuizCardProps> = ({
             <Brain className="w-3.5 h-3.5 text-cyan-300" />
           </div>
           <div className="min-w-0">
-            <div className="font-display font-bold text-xs text-cyan-200 truncate">
-              Quick Concept Check · +{QUIZ_XP_REWARD} XP
-            </div>
+            <div className="font-display font-bold text-xs text-cyan-200 truncate">{t('Quick Concept Check · +{0} XP', QUIZ_XP_REWARD)}</div>
             <div className="text-[10px] text-slate-400 truncate">{projectTitle}</div>
           </div>
         </div>
@@ -131,13 +130,10 @@ export const MicroQuizCard: React.FC<MicroQuizCardProps> = ({
             data-testid="quiz-aced-pill"
             className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-300 text-[10px] font-bold shrink-0"
           >
-            <CheckCircle2 className="w-3 h-3" />
-            Aced {total}/{total}
+            <CheckCircle2 className="w-3 h-3" />{t('Aced')}{' '}{total}/{total}
           </span>
         ) : savedScore ? (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[10px] font-bold shrink-0">
-            Best {savedScore.bestScore}/{savedScore.total}
-          </span>
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[10px] font-bold shrink-0">{t('Best {0}/{1}', savedScore.bestScore, savedScore.total)}</span>
         ) : (
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/35 text-amber-300 text-[10px] font-mono-code font-bold shrink-0">
             <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />
@@ -151,9 +147,7 @@ export const MicroQuizCard: React.FC<MicroQuizCardProps> = ({
         <div className="space-y-2.5">
           {/* Progress dots */}
           <div className="flex items-center justify-between text-[10px] font-mono-code text-slate-400">
-            <span>
-              Question {qIndex + 1} of {total}
-            </span>
+            <span>{t('Question {0} of {1}', qIndex + 1, total)}</span>
             <div className="flex items-center gap-1">
               {questions.map((q, idx) => (
                 <span
@@ -239,9 +233,7 @@ export const MicroQuizCard: React.FC<MicroQuizCardProps> = ({
                     : 'bg-amber-950/60 border-amber-500/45 text-amber-100'
                 }`}
               >
-                <span className="font-display font-bold uppercase tracking-wide text-[10px] mr-1.5 text-cyan-300">
-                  Why?
-                </span>
+                <span className="font-display font-bold uppercase tracking-wide text-[10px] mr-1.5 text-cyan-300">{t('Why?')}</span>
                 {currentQ.explanation}
               </div>
 
@@ -251,7 +243,7 @@ export const MicroQuizCard: React.FC<MicroQuizCardProps> = ({
                 onClick={handleNext}
                 className="btn-3d btn-3d-teal w-full py-1.5 rounded-xl font-display font-bold text-xs flex items-center justify-center gap-1.5"
               >
-                <span>{qIndex < total - 1 ? 'Next Question' : 'Finish Quiz'}</span>
+                <span>{qIndex < total - 1 ? t('Next Question') : t('Finish Quiz')}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -269,28 +261,19 @@ export const MicroQuizCard: React.FC<MicroQuizCardProps> = ({
             ) : (
               <Brain className="w-5 h-5 text-cyan-400" />
             )}
-            <span className="font-display font-bold text-base text-white">
-              Score: {score}/{total}
-            </span>
+            <span className="font-display font-bold text-base text-white">{t('Score: {0}/{1}', score, total)}</span>
           </div>
 
           <p className="text-[11px] text-slate-300 leading-snug">
-            {score === total
-              ? 'Spot on! You mastered the core electronics & Arduino concepts for this build.'
-              : score > 0
-              ? 'Nice work! Review the explanations and retry for a perfect 2/2 to unlock Concept Ace.'
-              : 'Good warm-up! Read the Learn Guide below and try again.'}
+            {score === total ? t('Spot on! You mastered the core electronics & Arduino concepts for this build.') : score > 0 ? t('Nice work! Review the explanations and retry for a perfect 2/2 to unlock Concept Ace.') : t('Good warm-up! Read the Learn Guide below and try again.')}
           </p>
 
           {xpAwardedThisRun ? (
             <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-200 font-display font-bold text-[11px]">
               <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-              +{QUIZ_XP_REWARD} XP Earned!
-            </div>
+              +{QUIZ_XP_REWARD}{' '}{t('XP Earned!')}</div>
           ) : alreadyClaimedXp ? (
-            <div className="text-[10px] text-slate-400 font-mono-code">
-              +{QUIZ_XP_REWARD} XP already claimed for this project
-            </div>
+            <div className="text-[10px] text-slate-400 font-mono-code">{t('+{0} XP already claimed for this project', QUIZ_XP_REWARD)}</div>
           ) : null}
 
           <button
@@ -302,7 +285,7 @@ export const MicroQuizCard: React.FC<MicroQuizCardProps> = ({
             }`}
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>{score < total ? 'Retry Quiz' : 'Practice Again'}</span>
+            <span>{score < total ? t('Retry Quiz') : t('Practice Again')}</span>
           </button>
         </div>
       )}

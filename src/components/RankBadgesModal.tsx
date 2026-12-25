@@ -28,6 +28,7 @@ import {
 } from '../data/GamificationData';
 import { audioSynth } from '../engine/AudioSynth';
 import { NativeBridge } from '../utils/NativeBridge';
+import { t } from '../i18n';
 
 interface RankBadgesModalProps {
   open: boolean;
@@ -115,12 +116,8 @@ export const RankBadgesModal: React.FC<RankBadgesModalProps> = ({
               <Award className="w-5 h-5 stroke-[2.4]" />
             </div>
             <div className="min-w-0">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-300">
-                Engineer Profile
-              </div>
-              <h2 className="font-display font-bold text-base text-white truncate leading-tight">
-                Ranks &amp; Achievements
-              </h2>
+              <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-300">{t('Engineer Profile')}</div>
+              <h2 className="font-display font-bold text-base text-white truncate leading-tight">{t('Ranks & Achievements')}</h2>
             </div>
           </div>
 
@@ -131,7 +128,7 @@ export const RankBadgesModal: React.FC<RankBadgesModalProps> = ({
               onClose();
             }}
             className="btn-3d btn-3d-slate p-1.5 rounded-xl shrink-0"
-            aria-label="Close Ranks & Badges"
+            aria-label={t('Close Ranks & Badges')}
             data-testid="close-rank-badges-modal"
           >
             <X className="w-4 h-4 text-slate-300" />
@@ -151,13 +148,11 @@ export const RankBadgesModal: React.FC<RankBadgesModalProps> = ({
                     LV. {rankProgress.level}
                   </span>
                   <span className="font-display font-bold text-base sm:text-lg text-white truncate">
-                    {rankProgress.current.title}
+                    {t(rankProgress.current.title)}
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-400 mt-0.5">
-                  {rankProgress.next
-                    ? `${rankProgress.xpToNext} XP to ${rankProgress.next.title} (Lv. ${rankProgress.next.level})`
-                    : 'Maximum Engineer Rank unlocked — true Arduino Master!'}
+                  {rankProgress.next ? t('{0} XP to {1} (Lv. {2})', rankProgress.xpToNext, t(rankProgress.next.title), rankProgress.next.level) : t('Maximum Engineer Rank unlocked — true Arduino Master!')}
                 </p>
               </div>
 
@@ -180,7 +175,7 @@ export const RankBadgesModal: React.FC<RankBadgesModalProps> = ({
               <div className="flex items-center justify-between text-[10px] font-mono-code text-slate-400">
                 <span>{rankProgress.current.minXp} XP</span>
                 <span className="text-cyan-300 font-bold">{rankProgress.progressPct}%</span>
-                <span>{rankProgress.next ? `${rankProgress.next.minXp} XP` : 'MAX'}</span>
+                <span>{rankProgress.next ? `${rankProgress.next.minXp} XP` : t('MAX')}</span>
               </div>
             </div>
 
@@ -212,19 +207,19 @@ export const RankBadgesModal: React.FC<RankBadgesModalProps> = ({
           {/* Quick Stats Strip */}
           <div className="grid grid-cols-3 gap-2">
             <div className="rounded-xl bg-slate-900/85 border border-slate-800/90 px-2.5 py-2 text-center">
-              <div className="text-[10px] text-slate-400 font-semibold">Challenges</div>
+              <div className="text-[10px] text-slate-400 font-semibold">{t('Challenges')}</div>
               <div className="font-mono-code font-bold text-sm text-amber-300 mt-0.5">
                 {completedChallengesCount}/{totalProjectsCount}
               </div>
             </div>
             <div className="rounded-xl bg-slate-900/85 border border-slate-800/90 px-2.5 py-2 text-center">
-              <div className="text-[10px] text-slate-400 font-semibold">Quizzes Passed</div>
+              <div className="text-[10px] text-slate-400 font-semibold">{t('Quizzes Passed')}</div>
               <div className="font-mono-code font-bold text-sm text-cyan-300 mt-0.5">
                 {quizzesPassedCount}/{totalQuizzesCount}
               </div>
             </div>
             <div className="rounded-xl bg-slate-900/85 border border-slate-800/90 px-2.5 py-2 text-center">
-              <div className="text-[10px] text-slate-400 font-semibold">Badges</div>
+              <div className="text-[10px] text-slate-400 font-semibold">{t('Badges')}</div>
               <div className="font-mono-code font-bold text-sm text-emerald-300 mt-0.5" data-testid="modal-badges-count">
                 {unlockedCount}/{ACHIEVEMENT_BADGES.length}
               </div>
@@ -236,11 +231,9 @@ export const RankBadgesModal: React.FC<RankBadgesModalProps> = ({
             <div className="flex items-center justify-between">
               <h3 className="text-[11px] font-display font-bold uppercase tracking-wider text-teal-300 flex items-center gap-1.5">
                 <Trophy className="w-3.5 h-3.5 text-amber-400" />
-                <span>Lab Achievement Badges</span>
+                <span>{t('Lab Achievement Badges')}</span>
               </h3>
-              <span className="text-[10px] font-mono-code text-slate-400">
-                {unlockedCount} of {ACHIEVEMENT_BADGES.length} unlocked
-              </span>
+              <span className="text-[10px] font-mono-code text-slate-400">{t('{0} of {1} unlocked', unlockedCount, ACHIEVEMENT_BADGES.length)}</span>
             </div>
 
             <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2">
@@ -294,14 +287,14 @@ export const RankBadgesModal: React.FC<RankBadgesModalProps> = ({
                           isUnlocked ? 'text-white' : 'text-slate-400'
                         }`}
                       >
-                        {badge.title}
+                        {t(badge.title)}
                       </div>
                       <p
                         className={`text-[10px] leading-snug mt-0.5 ${
                           isUnlocked ? 'text-slate-300' : 'text-slate-500'
                         }`}
                       >
-                        {badge.description}
+                        {t(badge.description)}
                       </p>
                     </div>
                   </div>

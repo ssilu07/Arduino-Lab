@@ -31,6 +31,7 @@ import {
 } from '../utils/MonetizationService';
 import { NativeBridge } from '../utils/NativeBridge';
 import { audioSynth } from '../engine/AudioSynth';
+import { t } from '../i18n';
 
 export interface RewardGateContext {
   kind: 'project' | 'pro-tools' | 'hint3';
@@ -108,10 +109,7 @@ export const ProUpgradeModal: React.FC<ProUpgradeModalProps> = ({
       NativeBridge.hapticHeavy();
       setStatusMsg({
         type: 'ok',
-        text:
-          sku === IAP_SKUS.PRO_UNLOCK
-            ? 'ArduinoLab 3D PRO unlocked! Enjoy all projects, tools & zero ads.'
-            : 'Ads removed forever! Thank you for supporting ArduinoLab 3D.',
+        text: sku === IAP_SKUS.PRO_UNLOCK ? t('ArduinoLab 3D PRO unlocked! Enjoy all projects, tools & zero ads.') : t('Ads removed forever! Thank you for supporting ArduinoLab 3D.'),
       });
       if (gateContext?.onUnlocked) {
         setTimeout(() => {
@@ -137,9 +135,9 @@ export const ProUpgradeModal: React.FC<ProUpgradeModalProps> = ({
     if (res.ok) {
       if (res.restoredCount > 0) {
         NativeBridge.hapticMedium();
-        setStatusMsg({ type: 'ok', text: 'Previous purchases restored successfully!' });
+        setStatusMsg({ type: 'ok', text: t('Previous purchases restored successfully!') });
       } else {
-        setStatusMsg({ type: 'err', text: 'No previous purchases found for this Google account.' });
+        setStatusMsg({ type: 'err', text: t('No previous purchases found for this Google account.') });
       }
     } else {
       setStatusMsg({ type: 'err', text: res.error || 'Could not restore purchases.' });
@@ -180,7 +178,7 @@ export const ProUpgradeModal: React.FC<ProUpgradeModalProps> = ({
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/92 p-3 safe-top modal-safe-bottom md:backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
-      aria-label="ArduinoLab 3D PRO Store"
+      aria-label={t('ArduinoLab 3D PRO Store')}
     >
       <div className="relative flex max-h-full w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-amber-400/35 bg-gradient-to-b from-slate-900 via-slate-950 to-slate-950 shadow-2xl shadow-amber-500/10">
         {/* Top Glow */}
@@ -194,16 +192,12 @@ export const ProUpgradeModal: React.FC<ProUpgradeModalProps> = ({
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-base font-bold tracking-tight text-white">ArduinoLab 3D PRO</h2>
+                <h2 className="text-base font-bold tracking-tight text-white">{'ArduinoLab 3D PRO'}</h2>
                 {monetization.isPro && (
-                  <span className="rounded-full border border-emerald-400/40 bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-300">
-                    Active
-                  </span>
+                  <span className="rounded-full border border-emerald-400/40 bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-300">{t('Active')}</span>
                 )}
               </div>
-              <p className="text-[11px] text-slate-400">
-                One-time upgrade • No subscription • Lifetime access
-              </p>
+              <p className="text-[11px] text-slate-400">{t('One-time upgrade • No subscription • Lifetime access')}</p>
             </div>
           </div>
           <button
@@ -213,7 +207,7 @@ export const ProUpgradeModal: React.FC<ProUpgradeModalProps> = ({
               onClose();
             }}
             className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700/70 bg-slate-800/70 text-slate-300 transition hover:bg-slate-700 hover:text-white"
-            aria-label="Close"
+            aria-label={t('Close')}
           >
             <X className="h-4 w-4" />
           </button>
@@ -238,13 +232,7 @@ export const ProUpgradeModal: React.FC<ProUpgradeModalProps> = ({
                 className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-lg border border-cyan-400/50 bg-cyan-500/20 px-3 py-2 text-xs font-bold text-cyan-100 transition hover:bg-cyan-500/30 active:scale-[0.99] disabled:opacity-60"
               >
                 <Play className="h-3.5 w-3.5 fill-current" />
-                {busyAction === 'reward'
-                  ? 'Loading Rewarded Ad...'
-                  : gateContext.kind === 'project'
-                  ? 'Watch Short Ad to Unlock This Project (Free)'
-                  : gateContext.kind === 'hint3'
-                  ? 'Watch Short Ad to Unlock C++ Hint (Free)'
-                  : 'Watch Short Ad for 30-Min Pro Tools Trial'}
+                {busyAction === 'reward' ? t('Loading Rewarded Ad...') : gateContext.kind === 'project' ? t('Watch Short Ad to Unlock This Project (Free)') : gateContext.kind === 'hint3' ? t('Watch Short Ad to Unlock C++ Hint (Free)') : t('Watch Short Ad for 30-Min Pro Tools Trial')}
               </button>
             </div>
           )}
@@ -264,9 +252,7 @@ export const ProUpgradeModal: React.FC<ProUpgradeModalProps> = ({
 
           {/* Feature List */}
           <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-900/60 p-3">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              Everything Included in PRO
-            </p>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">{t('Everything Included in PRO')}</p>
             <div className="space-y-2">
               {PRO_FEATURES.map((feat) => {
                 const Icon = feat.icon;
@@ -276,8 +262,8 @@ export const ProUpgradeModal: React.FC<ProUpgradeModalProps> = ({
                       <Icon className="h-3.5 w-3.5" />
                     </div>
                     <div>
-                      <p className="text-xs font-semibold text-slate-100">{feat.label}</p>
-                      <p className="text-[11px] leading-snug text-slate-400">{feat.detail}</p>
+                      <p className="text-xs font-semibold text-slate-100">{t(feat.label)}</p>
+                      <p className="text-[11px] leading-snug text-slate-400">{t(feat.detail)}</p>
                     </div>
                   </div>
                 );
@@ -292,15 +278,14 @@ export const ProUpgradeModal: React.FC<ProUpgradeModalProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <span className="inline-flex items-center gap-1 rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-950">
-                    <Sparkles className="h-2.5 w-2.5" /> Best Value
-                  </span>
+                    <Sparkles className="h-2.5 w-2.5" />{' '}{t('Best Value')}</span>
                   <h3 className="mt-1.5 text-sm font-bold text-white">{proProduct.title}</h3>
                 </div>
                 <div className="text-right">
                   <p className="text-base font-extrabold text-amber-300">
                     {proProduct.priceString}
                   </p>
-                  <p className="text-[10px] text-slate-400">One-time</p>
+                  <p className="text-[10px] text-slate-400">{t('One-time')}</p>
                 </div>
               </div>
               <button
@@ -311,14 +296,12 @@ export const ProUpgradeModal: React.FC<ProUpgradeModalProps> = ({
               >
                 {monetization.isPro ? (
                   <>
-                    <Check className="h-4 w-4" /> PRO Unlocked
-                  </>
+                    <Check className="h-4 w-4" />{' '}{t('PRO Unlocked')}</>
                 ) : busyAction === IAP_SKUS.PRO_UNLOCK ? (
                   'Processing Google Play...'
                 ) : (
                   <>
-                    <Crown className="h-4 w-4" /> Upgrade to PRO Forever
-                  </>
+                    <Crown className="h-4 w-4" />{' '}{t('Upgrade to PRO Forever')}</>
                 )}
               </button>
             </div>
@@ -339,11 +322,7 @@ export const ProUpgradeModal: React.FC<ProUpgradeModalProps> = ({
                     onClick={() => handlePurchase(IAP_SKUS.REMOVE_ADS)}
                     className="shrink-0 rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-xs font-bold text-white transition hover:bg-slate-700 disabled:opacity-60"
                   >
-                    {monetization.adsRemoved
-                      ? 'Owned'
-                      : busyAction === IAP_SKUS.REMOVE_ADS
-                      ? '...'
-                      : removeAdsProduct.priceString}
+                    {monetization.adsRemoved ? t('Owned') : busyAction === IAP_SKUS.REMOVE_ADS ? '...' : removeAdsProduct.priceString}
                   </button>
                 </div>
               </div>
@@ -359,9 +338,7 @@ export const ProUpgradeModal: React.FC<ProUpgradeModalProps> = ({
             onClick={handleRestore}
             className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-400 transition hover:text-cyan-300 disabled:opacity-50"
           >
-            <RefreshCw className={`h-3 w-3 ${busyAction === 'restore' ? 'animate-spin' : ''}`} />
-            Restore Purchases
-          </button>
+            <RefreshCw className={`h-3 w-3 ${busyAction === 'restore' ? 'animate-spin' : ''}`} />{t('Restore Purchases')}</button>
           <div className="flex items-center gap-3">
             {monetization.privacyOptionsRequired && (
               <button
@@ -369,12 +346,10 @@ export const ProUpgradeModal: React.FC<ProUpgradeModalProps> = ({
                 disabled={busyAction !== null}
                 onClick={() => monetizationService.showPrivacyOptionsForm().catch(() => {})}
                 className="text-[10px] font-semibold text-slate-400 underline underline-offset-2 transition hover:text-cyan-300 disabled:opacity-50"
-              >
-                Privacy Choices
-              </button>
+              >{t('Privacy Choices')}</button>
             )}
             <span className="text-[10px] text-slate-500">
-              {monetization.isNative ? 'Google Play Billing' : 'Web Preview Mode'}
+              {monetization.isNative ? t('Google Play Billing') : t('Web Preview Mode')}
             </span>
           </div>
         </div>

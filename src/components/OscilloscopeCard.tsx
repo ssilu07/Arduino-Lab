@@ -11,6 +11,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Activity, ArrowLeftRight, Volume2, X } from 'lucide-react';
 import { MultimeterReading, ProbeTarget } from '../types/circuit';
+import { t } from '../i18n';
 
 interface OscilloscopeCardProps {
   redProbe: ProbeTarget;
@@ -344,23 +345,21 @@ export const OscilloscopeCard: React.FC<OscilloscopeCardProps> = ({
         <div className="flex items-center gap-1.5 min-w-0">
           <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse shrink-0" />
           <Activity className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
-          <span className="font-display text-[11px] font-bold tracking-wider uppercase text-cyan-100 truncate">
-            Multimeter &amp; Scope
-          </span>
+          <span className="font-display text-[11px] font-bold tracking-wider uppercase text-cyan-100 truncate">{t('Multimeter & Scope')}</span>
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
           <button
             onClick={onSwapProbes}
             className="p-1 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-cyan-200 transition-colors"
-            title="Swap Red (+) and Black (-) Probes"
+            title={t('Swap Red (+) and Black (-) Probes')}
           >
             <ArrowLeftRight className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={onClearProbes}
             className="p-1 rounded-lg bg-slate-800/80 hover:bg-rose-600/70 text-slate-300 hover:text-white transition-colors"
-            title="Detach Probes"
+            title={t('Detach Probes')}
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -388,7 +387,7 @@ export const OscilloscopeCard: React.FC<OscilloscopeCardProps> = ({
           {reading.continuity ? (
             <div className="flex items-center gap-1.5 font-mono-code text-base font-extrabold text-amber-300 tracking-tight">
               <Volume2 className="w-4 h-4 text-amber-400 shrink-0" />
-              <span>0.0 Ω · CONTINUITY</span>
+              <span>{t('0.0 Ω · CONTINUITY')}</span>
             </div>
           ) : reading.resistanceOhms !== null && Math.abs(reading.voltageDiff) < 0.05 ? (
             <div className="font-mono-code text-lg font-extrabold text-amber-300 tracking-tight">

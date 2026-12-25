@@ -47,7 +47,7 @@ python scripts/deploy_playstore.py deploy --track beta --version-code 5 --versio
 
 Workflow file: `.github/workflows/deploy-playstore.yml`
 
-- **Auto-Deploy on Push:** Pushing code to `main` builds the web app, syncs Capacitor Android, builds & verifies a signed `.aab`, uploads build artifacts, and deploys directly to Google Play Store.
+- **Auto-Deploy on Push:** Pushing code to `main` builds the web app, syncs Capacitor Android, builds & verifies a signed `.aab`, uploads build artifacts, and deploys to the Play Store **internal testing** track. Tests run first; a failing test stops the release. Set the repository variable `PLAY_TRACK` to change the track.
 - **Manual Dispatch:** Go to **Actions → Build & Deploy ArduinoLab 3D to Google Play Store → Run workflow** to pick track (`production` / `beta` / `alpha` / `internal`), status (`completed` / `draft` / `inProgress` / `halted`), staged rollout fraction, or custom version.
 
 ### Required GitHub Repository Secrets

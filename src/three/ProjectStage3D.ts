@@ -12,10 +12,12 @@
  * 9. digital-7seg-counter: 3D Digital Token Counter Kiosk with glowing 7-Segment & Arcade Button
  * 10. solar-tracker-bot: 3D Dual-LDR Solar Tracker with crystalline panel, sky arc & draggable Sun Orb
  * 11. ultrasonic-radar-scanner: 3D Servo-mounted HC-SR04 Sonar Turret, sweep cone, blips & draggable targets
+ * Water tank, automatic fan and door lock are in HomeStages.ts.
  */
 
 import * as THREE from 'three';
 import { ArduinoPinId, CircuitComponent, PinElectricalState } from '../types/circuit';
+import { HOME_STAGES, HomeStage } from './HomeStages';
 
 export interface RadarBlip {
   angleDeg: number;
@@ -69,6 +71,7 @@ export class ProjectStage3D {
 
   private activeProjectId: string = '';
   private stageRoot = new THREE.Group();
+  private homeStage: HomeStage | null = null;
 
   // Traffic Light refs
   private tlRedMat: THREE.MeshStandardMaterial | null = null;
@@ -184,6 +187,13 @@ export class ProjectStage3D {
     this.activeProjectId = projectId;
     this.clearStage();
 
+    const buildHomeStage = HOME_STAGES[projectId];
+    if (buildHomeStage) {
+      this.buildBasePlatform();
+      this.homeStage = buildHomeStage(this.stageRoot, this.interactiveMeshes);
+      return;
+    }
+
     switch (projectId) {
       case 'smart-traffic-light':
         this.buildTrafficLightStage();
@@ -292,6 +302,8 @@ export class ProjectStage3D {
 
   private clearStage(): void {
     this.interactiveMeshes.length = 0;
+    this.homeStage?.dispose?.();
+    this.homeStage = null;
     this.prArcMats = [];
     this.pianoKeys = [];
     this.segMeshes = [];
@@ -1840,6 +1852,10 @@ export class ProjectStage3D {
     elapsed: number
   ): StageTelemetry {
     const getState = (id: string) => latestStates[id] ?? components.find((c) => c.id === id)?.state ?? {};
+
+    if (this.homeStage) {
+      return { projectId: this.activeProjectId, ...this.homeStage.update({ state: getState, isRunning, dt, elapsed }) };
+    }
 
     switch (this.activeProjectId) {
       case 'smart-traffic-light': {

@@ -17,8 +17,11 @@ import {
   CloudSun,
   Compass,
   Crown,
+  Droplets,
+  Fan,
   Gauge,
   Hash,
+  KeyRound,
   Lock,
   Music,
   Play,
@@ -35,6 +38,7 @@ import { ComponentType, RoboticsProject } from '../types/circuit';
 import { getEngineerRank, type EngineerRankInfo } from '../data/GamificationData';
 import { audioSynth } from '../engine/AudioSynth';
 import { NativeBridge } from '../utils/NativeBridge';
+import { t } from '../i18n';
 export { getEngineerRank, type EngineerRankInfo };
 
 type DifficultyFilter = 'All' | 'Beginner' | 'Intermediate' | 'Advanced';
@@ -100,6 +104,12 @@ function getProjectIcon(projectId: string) {
       return { Icon: Sun, accent: 'from-amber-500/25 to-yellow-500/20 border-amber-400/45 text-amber-300' };
     case 'digital-7seg-counter':
       return { Icon: Hash, accent: 'from-rose-500/25 to-orange-500/20 border-rose-400/40 text-rose-300' };
+    case 'water-tank-alarm':
+      return { Icon: Droplets, accent: 'from-sky-500/25 to-blue-500/20 border-sky-400/40 text-sky-300' };
+    case 'automatic-temperature-fan':
+      return { Icon: Fan, accent: 'from-orange-500/25 to-cyan-500/20 border-orange-400/40 text-orange-300' };
+    case 'password-door-lock':
+      return { Icon: KeyRound, accent: 'from-amber-500/25 to-emerald-500/20 border-amber-400/40 text-amber-300' };
     default:
       return { Icon: Compass, accent: 'from-cyan-500/25 to-teal-500/20 border-cyan-400/40 text-cyan-300' };
   }
@@ -221,7 +231,7 @@ export const ProjectHubModal: React.FC<ProjectHubModalProps> = ({
       }}
       role="dialog"
       aria-modal="true"
-      aria-label="ArduinoLab 3D Mission Hub"
+      aria-label={t('ArduinoLab 3D Mission Hub')}
       data-testid="project-hub-modal"
     >
       <div
@@ -236,12 +246,8 @@ export const ProjectHubModal: React.FC<ProjectHubModalProps> = ({
                 <Compass className="w-4 h-4 text-slate-950 stroke-[2.5]" />
               </div>
               <div className="min-w-0">
-                <h2 className="font-display font-bold text-sm @[520px]:text-base text-white tracking-wide truncate">
-                  ArduinoLab 3D · Mission Hub
-                </h2>
-                <p className="text-[10px] text-slate-400 truncate">
-                  Pick a guided robotics mission or build from scratch in Sandbox
-                </p>
+                <h2 className="font-display font-bold text-sm @[520px]:text-base text-white tracking-wide truncate">{t('ArduinoLab 3D · Mission Hub')}</h2>
+                <p className="text-[10px] text-slate-400 truncate">{t('Pick a guided robotics mission or build from scratch in Sandbox')}</p>
               </div>
             </div>
 
@@ -261,7 +267,7 @@ export const ProjectHubModal: React.FC<ProjectHubModalProps> = ({
                   }`}
                 >
                   <Crown className="w-3.5 h-3.5 text-amber-300" />
-                  <span>{isPro ? 'PRO' : 'Go PRO'}</span>
+                  <span>{isPro ? 'PRO' : t('Go PRO')}</span>
                 </button>
               )}
               <button
@@ -270,7 +276,7 @@ export const ProjectHubModal: React.FC<ProjectHubModalProps> = ({
                   onClose();
                 }}
                 className="btn-3d btn-3d-slate p-1.5 rounded-xl shrink-0"
-                aria-label="Close Mission Hub"
+                aria-label={t('Close Mission Hub')}
                 data-testid="close-project-hub-btn"
               >
                 <X className="w-4 h-4 text-slate-200" />
@@ -288,7 +294,7 @@ export const ProjectHubModal: React.FC<ProjectHubModalProps> = ({
                   <span data-testid="engineer-rank-title">{rank.title}</span>
                 </span>
                 <span className="font-mono-code text-[10px] text-amber-300 font-bold shrink-0">
-                  {rank.nextXp !== null ? `${xpTotal} / ${rank.nextXp} XP` : `${xpTotal} XP · MAX`}
+                  {rank.nextXp !== null ? `${xpTotal} / ${rank.nextXp} XP` : t('{0} XP · MAX', xpTotal)}
                 </span>
               </div>
               <div className="h-2 w-full rounded-full bg-slate-950 border border-slate-800 overflow-hidden">
@@ -304,7 +310,7 @@ export const ProjectHubModal: React.FC<ProjectHubModalProps> = ({
               <div className="flex-1 @[560px]:flex-none rounded-xl bg-slate-950/85 border border-slate-800 px-2.5 py-1.5 flex items-center gap-1.5">
                 <Trophy className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                 <div className="leading-tight">
-                  <div className="text-[9px] uppercase tracking-wider text-slate-400">Cleared</div>
+                  <div className="text-[9px] uppercase tracking-wider text-slate-400">{t('Cleared')}</div>
                   <div className="font-mono-code text-[11px] font-bold text-emerald-300">
                     {challengesClearedCount} / {projects.length}
                   </div>
@@ -314,7 +320,7 @@ export const ProjectHubModal: React.FC<ProjectHubModalProps> = ({
               <div className="flex-1 @[560px]:flex-none rounded-xl bg-slate-950/85 border border-slate-800 px-2.5 py-1.5 flex items-center gap-1.5">
                 <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400 shrink-0" />
                 <div className="leading-tight">
-                  <div className="text-[9px] uppercase tracking-wider text-slate-400">Stars</div>
+                  <div className="text-[9px] uppercase tracking-wider text-slate-400">{t('Stars')}</div>
                   <div className="font-mono-code text-[11px] font-bold text-amber-300" data-testid="total-stars-count">
                     ★ {totalStarsEarned} / {maxStars}
                   </div>
@@ -335,21 +341,13 @@ export const ProjectHubModal: React.FC<ProjectHubModalProps> = ({
                 </div>
                 <div className="min-w-0 space-y-0.5">
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="font-display font-bold text-sm text-white">
-                      Blank Sandbox (Free Build)
-                    </span>
-                    <span className="px-1.5 py-0.5 rounded-md bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 font-mono-code text-[9px] font-bold uppercase">
-                      Free Mode
-                    </span>
+                    <span className="font-display font-bold text-sm text-white">{t('Blank Sandbox (Free Build)')}</span>
+                    <span className="px-1.5 py-0.5 rounded-md bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 font-mono-code text-[9px] font-bold uppercase">{t('Free Mode')}</span>
                     {isSandboxActive && (
-                      <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/25 border border-emerald-400/50 text-emerald-200 font-mono-code text-[9px] font-extrabold uppercase">
-                        ACTIVE
-                      </span>
+                      <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/25 border border-emerald-400/50 text-emerald-200 font-mono-code text-[9px] font-extrabold uppercase">{t('ACTIVE')}</span>
                     )}
                   </div>
-                  <p className="text-[11px] text-slate-300 leading-snug">
-                    Start with a clean Arduino Uno &amp; Breadboard — wire anything you imagine.
-                  </p>
+                  <p className="text-[11px] text-slate-300 leading-snug">{t('Start with a clean Arduino Uno & Breadboard — wire anything you imagine.')}</p>
                 </div>
               </div>
 
@@ -359,7 +357,7 @@ export const ProjectHubModal: React.FC<ProjectHubModalProps> = ({
                 className="btn-3d btn-3d-teal px-3.5 py-2 rounded-xl font-display font-bold text-xs flex items-center justify-center gap-1.5 shrink-0"
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>Launch Sandbox</span>
+                <span>{t('Launch Sandbox')}</span>
               </button>
             </div>
           </div>
@@ -433,17 +431,16 @@ export const ProjectHubModal: React.FC<ProjectHubModalProps> = ({
                                 project.difficulty
                               )}`}
                             >
-                              {project.difficulty}
+                              {t(project.difficulty)}
                             </span>
                             {isActive && (
                               <span className="px-1.5 py-0.5 rounded-md bg-cyan-500/25 border border-cyan-400/55 text-cyan-200 font-mono-code text-[9px] font-extrabold uppercase">
-                                {challengeMode ? 'ACTIVE · CHALLENGE' : 'ACTIVE'}
+                                {challengeMode ? t('ACTIVE · CHALLENGE') : t('ACTIVE')}
                               </span>
                             )}
                             {!unlocked && (
                               <span className="px-1.5 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/50 text-amber-200 font-mono-code text-[9px] font-bold uppercase inline-flex items-center gap-0.5">
-                                <Lock className="w-2.5 h-2.5" /> PRO / Ad
-                              </span>
+                                <Lock className="w-2.5 h-2.5" />{' '}{t('PRO / Ad')}</span>
                             )}
                           </div>
                           <h3 className="font-display font-bold text-sm text-white leading-tight truncate mt-0.5">
@@ -455,7 +452,7 @@ export const ProjectHubModal: React.FC<ProjectHubModalProps> = ({
                       {/* 3-Star Display */}
                       <div
                         className="flex items-center gap-0.5 shrink-0 pt-0.5"
-                        title={earnedStars > 0 ? `${earnedStars}/3 Stars Earned` : 'Complete Challenge to earn stars'}
+                        title={earnedStars > 0 ? t('{0}/3 Stars Earned', earnedStars) : t('Complete Challenge to earn stars')}
                       >
                         {[1, 2, 3].map((s) => (
                           <Star
@@ -492,14 +489,10 @@ export const ProjectHubModal: React.FC<ProjectHubModalProps> = ({
                       ))}
                       {project.launchRoverArena ? (
                         <span className="px-1.5 py-0.5 rounded-md bg-amber-500/15 border border-amber-400/40 text-amber-200 font-mono-code text-[9px] font-bold flex items-center gap-1">
-                          <Bot className="w-2.5 h-2.5" />
-                          Rover Arena
-                        </span>
+                          <Bot className="w-2.5 h-2.5" />{t('Rover Arena')}</span>
                       ) : (
                         <span className="px-1.5 py-0.5 rounded-md bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 font-mono-code text-[9px] font-bold flex items-center gap-1">
-                          <Sparkles className="w-2.5 h-2.5" />
-                          3D Scene
-                        </span>
+                          <Sparkles className="w-2.5 h-2.5" />{t('3D Scene')}</span>
                       )}
                     </div>
                   </div>
@@ -512,7 +505,7 @@ export const ProjectHubModal: React.FC<ProjectHubModalProps> = ({
                       className="btn-3d btn-3d-slate py-1.5 px-2.5 rounded-xl font-display font-bold text-[11px] flex items-center justify-center gap-1.5 text-cyan-100"
                     >
                       <Play className="w-3 h-3 text-cyan-300 fill-cyan-300" />
-                      <span>Explore Lab</span>
+                      <span>{t('Explore Lab')}</span>
                     </button>
                     <button
                       onClick={() => handlePickProject(project.id, true)}
@@ -520,7 +513,7 @@ export const ProjectHubModal: React.FC<ProjectHubModalProps> = ({
                       className="btn-3d btn-3d-amber py-1.5 px-2.5 rounded-xl font-display font-bold text-[11px] flex items-center justify-center gap-1"
                     >
                       <Star className="w-3 h-3 fill-slate-950 text-slate-950" />
-                      <span>Challenge ★</span>
+                      <span>{t('Challenge ★')}</span>
                     </button>
                   </div>
                 </article>

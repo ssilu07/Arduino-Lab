@@ -19,6 +19,7 @@ import {
   RewardAdPluginEvents,
 } from '@capacitor-community/admob';
 import { NativePurchases, PURCHASE_TYPE, type Product } from '@capgo/native-purchases';
+import { isCompleted, resolveEntitlements } from './entitlements';
 
 // ---------------------------------------------------------------------------
 // 1. AD & IAP CONFIGURATION (Replace Test IDs with Real IDs before release)
@@ -123,6 +124,7 @@ class MonetizationManager {
   private initialized = false;
   private isPro = false;
   private adsRemoved = false;
+  private missedSyncs = 0;
   private bannerVisible = false;
   private bannerHeightPx = 0;
   private bannerLoading = false;
@@ -176,6 +178,7 @@ class MonetizationManager {
       const parsed = JSON.parse(raw);
       this.isPro = Boolean(parsed.isPro);
       this.adsRemoved = Boolean(parsed.adsRemoved || parsed.isPro);
+      this.missedSyncs = Number(parsed.missedSyncs) || 0;
       if (typeof parsed.proToolsTrialUntil === 'number') {
         this.proToolsTrialUntil = parsed.proToolsTrialUntil;
       }
@@ -197,6 +200,7 @@ class MonetizationManager {
         JSON.stringify({
           isPro: this.isPro,
           adsRemoved: this.adsRemoved,
+          missedSyncs: this.missedSyncs,
           proToolsTrialUntil: this.proToolsTrialUntil,
           unlockedHint3Projects: Array.from(this.unlockedHint3Projects),
           sessionUnlockedProjects: Array.from(this.sessionUnlockedProjects),
@@ -480,24 +484,27 @@ class MonetizationManager {
         });
       }
 
-      // Restore any active non-consumable entitlements
       const { purchases } = await NativePurchases.getPurchases({
         productType: PURCHASE_TYPE.INAPP,
       });
-      if (Array.isArray(purchases)) {
-        for (const tx of purchases) {
-          if (tx.productIdentifier === IAP_SKUS.PRO_UNLOCK) {
-            this.isPro = true;
-            this.adsRemoved = true;
-          } else if (tx.productIdentifier === IAP_SKUS.REMOVE_ADS) {
-            this.adsRemoved = true;
-          }
-        }
-        this.saveEntitlements();
-      }
+      // A product list only arrives when Play answered, so an empty purchase list can be trusted a little more.
+      this.applyPurchases(purchases ?? [], (products?.length ?? 0) > 0);
     } catch {
       // Play Billing unavailable (e.g. sideloaded or offline without Play Store)
     }
+  }
+
+  private applyPurchases(purchases: { productIdentifier?: string; purchaseState?: string }[], storeReachable: boolean): void {
+    const next = resolveEntitlements(
+      { isPro: this.isPro, adsRemoved: this.adsRemoved, missedSyncs: this.missedSyncs },
+      purchases,
+      { pro: IAP_SKUS.PRO_UNLOCK, removeAds: IAP_SKUS.REMOVE_ADS },
+      storeReachable
+    );
+    this.isPro = next.isPro;
+    this.adsRemoved = next.adsRemoved;
+    this.missedSyncs = next.missedSyncs;
+    this.saveEntitlements();
   }
 
   // -------------------------------------------------------------------------
@@ -783,6 +790,9 @@ class MonetizationManager {
         quantity: 1,
         autoAcknowledgePurchases: true,
       });
+      if (tx?.productIdentifier && !isCompleted(tx)) {
+        return { ok: false, error: 'Payment is pending. It unlocks after the payment completes and you reopen the app.' };
+      }
       if (tx && tx.productIdentifier) {
         this.applyPurchaseEntitlement(sku);
         return { ok: true };
@@ -809,23 +819,13 @@ class MonetizationManager {
       const { purchases } = await NativePurchases.getPurchases({
         productType: PURCHASE_TYPE.INAPP,
       });
-      let count = 0;
-      if (Array.isArray(purchases)) {
-        for (const tx of purchases) {
-          if (tx.productIdentifier === IAP_SKUS.PRO_UNLOCK) {
-            this.isPro = true;
-            this.adsRemoved = true;
-            count++;
-          } else if (tx.productIdentifier === IAP_SKUS.REMOVE_ADS) {
-            this.adsRemoved = true;
-            count++;
-          }
-        }
-      }
+      const owned = (purchases ?? []).filter(isCompleted);
+      // Restoring only ever adds: a refund is noticed by the check at launch.
+      this.applyPurchases(owned, false);
+      const count = owned.filter((tx) => Object.values<string>(IAP_SKUS).includes(tx.productIdentifier)).length;
       if (this.adsRemoved || this.isPro) {
         await this.removeBanner();
       }
-      this.saveEntitlements();
       this.emit();
       return { ok: true, restoredCount: count };
     } catch (err) {
