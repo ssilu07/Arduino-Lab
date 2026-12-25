@@ -111,7 +111,14 @@ jobs:
           VAR_PLAY_STATUS: ${{ vars.PLAY_STATUS }}
         run: |
           BASE_OFFSET=6
-          DEFAULT_CODE=$((BASE_OFFSET + GITHUB_RUN_NUMBER))
+          RUN_CODE=$((BASE_OFFSET + GITHUB_RUN_NUMBER))
+          LOCAL_CODE=$(grep -oE 'computedVersionCode.*:\s*[0-9]+\)' android/app/build.gradle | grep -oE '[0-9]+' | tail -n 1 || echo 0)
+          LOCAL_NEXT=$((LOCAL_CODE + 1))
+          if [ "$LOCAL_NEXT" -gt "$RUN_CODE" ]; then
+            DEFAULT_CODE="$LOCAL_NEXT"
+          else
+            DEFAULT_CODE="$RUN_CODE"
+          fi
 
           if [ -n "$INPUT_VERSION_CODE" ]; then
             V_CODE="$INPUT_VERSION_CODE"
