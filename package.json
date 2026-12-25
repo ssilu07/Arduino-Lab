@@ -1,7 +1,7 @@
 {
   "name": "arduinolab-3d",
   "private": true,
-  "version": "1.0.14",
+  "version": "1.0.15",
   "type": "module",
   "scripts": {
     "dev": "vite",

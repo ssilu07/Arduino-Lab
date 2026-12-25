@@ -128,6 +128,8 @@ class MonetizationManager {
   private bannerVisible = false;
   private bannerHeightPx = 0;
   private bannerLoading = false;
+  private bannerCreated = false;
+  private bannerPausedByVisibility = false;
   private bannerRetryAfter = 0;
   private privacyOptionsRequired = false;
   private canRequestAds = true;
@@ -328,6 +330,9 @@ class MonetizationManager {
       // Banner lifecycle listeners (avoid false visible state & layout jump)
       AdMob.addListener(BannerAdPluginEvents.SizeChanged, (info) => {
         if (typeof info.height === 'number' && info.height > 0) {
+          this.bannerLoading = false;
+          this.bannerCreated = true;
+          this.bannerVisible = true;
           this.bannerHeightPx = info.height;
           this.emit();
         } else if (info.height === 0) {
@@ -340,6 +345,7 @@ class MonetizationManager {
 
       AdMob.addListener(BannerAdPluginEvents.Loaded, () => {
         this.bannerLoading = false;
+        this.bannerCreated = true;
         this.bannerVisible = true;
         if (this.bannerHeightPx === 0) this.bannerHeightPx = 56;
         this.emit();
@@ -347,6 +353,8 @@ class MonetizationManager {
 
       AdMob.addListener(BannerAdPluginEvents.FailedToLoad, () => {
         this.bannerLoading = false;
+        this.bannerCreated = false;
+        this.bannerPausedByVisibility = false;
         this.bannerVisible = false;
         this.bannerHeightPx = 0;
         this.bannerRetryAfter = Date.now() + AD_CONFIG.baseRetryBackoffMs;
@@ -421,11 +429,17 @@ class MonetizationManager {
     document.addEventListener('visibilitychange', () => {
       if (!this.isNativePlatform() || !this.adMobReady || this.adsRemoved || this.isPro) return;
       if (document.hidden) {
-        if (this.bannerVisible) {
+        if (this.bannerVisible || this.bannerCreated) {
+          this.bannerPausedByVisibility = true;
           AdMob.hideBanner().catch(() => {});
         }
-      } else if (this.bannerVisible) {
-        AdMob.resumeBanner().catch(() => {});
+      } else if (this.bannerPausedByVisibility || this.bannerCreated) {
+        this.bannerPausedByVisibility = false;
+        // resumeBanner() sets native RelativeLayout back to View.VISIBLE and emits SizeChanged
+        AdMob.resumeBanner().catch(() => {
+          this.bannerCreated = false;
+          retryBannerIfMissing();
+        });
       } else {
         retryBannerIfMissing();
       }
@@ -527,13 +541,14 @@ class MonetizationManager {
   async showBanner(): Promise<void> {
     if (this.adsRemoved || this.isPro || !this.canRequestAds || !this.adMobReady) return;
     if (!this.isNativePlatform()) return;
-    if (this.bannerVisible) {
+    if (this.bannerVisible || this.bannerCreated) {
+      this.bannerPausedByVisibility = false;
       try {
         await AdMob.resumeBanner();
+        return;
       } catch {
-        // Ignore
+        this.bannerCreated = false;
       }
-      return;
     }
     if (this.bannerLoading) return;
     this.bannerLoading = true;
@@ -547,9 +562,11 @@ class MonetizationManager {
         margin: 0,
         isTesting: AD_CONFIG.useTestAds,
       });
+      this.bannerCreated = true;
       // Actual bannerVisible / bannerHeightPx updates happen inside BannerAdPluginEvents.Loaded
     } catch {
       this.bannerLoading = false;
+      this.bannerCreated = false;
       this.bannerVisible = false;
       this.bannerHeightPx = 0;
       this.emit();
@@ -571,6 +588,8 @@ class MonetizationManager {
     if (!this.isNativePlatform()) return;
     try {
       await AdMob.removeBanner();
+      this.bannerCreated = false;
+      this.bannerPausedByVisibility = false;
       this.bannerVisible = false;
       this.bannerHeightPx = 0;
       this.emit();
